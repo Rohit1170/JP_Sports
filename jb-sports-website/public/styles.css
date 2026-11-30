@@ -35,7 +35,10 @@
   --shadow: 0 10px 30px rgba(0, 0, 0, .45);
   color-scheme: dark;
 }
-[data-mode="dark"] .brand__emblem, [data-mode="dark"] .brand__wordmark { filter: drop-shadow(0 0 10px rgba(56, 189, 248, .25)); } /* soft glow for the green/blue dark logo */
+/* the day logo is kept in dark mode; its black tagline needs a light backing on navy */
+[data-mode="dark"] .header .brand, [data-mode="dark"] .drawer__logo, [data-mode="dark"] .checkout__logo { background: #fff; border-radius: 12px; }
+[data-mode="dark"] .header .brand { padding: 4px 12px 4px 6px; }
+[data-mode="dark"] .drawer__logo, [data-mode="dark"] .checkout__logo { padding: 4px 10px; box-sizing: content-box; }
 [data-mode="dark"] .card__media, [data-mode="dark"] .sport__tile, [data-mode="dark"] .pdp__media { background: #1a2a42; }
 [data-mode="dark"] .icon-btn.round { border-color: var(--line-strong); }
 html { transition: background-color .4s; }

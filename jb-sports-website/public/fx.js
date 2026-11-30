@@ -11,22 +11,12 @@
 
   /* ---------- Dark / light mode, with a circular reveal from the toggle ---------- */
   const modeBtn = $("#modeToggle");
-  // dark mode uses the green → light-blue gradient logo (the blue original disappears on navy)
-  const logoImgs = $$(".header img, .drawer__logo, .checkout__logo");
-  function swapLogos(dark) {
-    logoImgs.forEach((img) => {
-      const src = img.getAttribute("src");
-      const next = dark ? src.replace(/(emblem|wordmark)\.png$/, "$1-dark.png") : src.replace(/-dark\.png$/, ".png");
-      if (next !== src) img.setAttribute("src", next);
-    });
-  }
-  swapLogos(html.dataset.mode === "dark");
+  // the logo stays the same in both modes; in dark mode styles.css sits it on a white plate so it stays readable
   // mode is "light", "dark" or "system" (follow the device setting)
   const systemDark = matchMedia("(prefers-color-scheme: dark)");
   function setMode(mode) {
     const dark = mode === "system" ? systemDark.matches : mode === "dark";
     if (dark) html.dataset.mode = "dark"; else delete html.dataset.mode;
-    swapLogos(dark);
     modeBtn.setAttribute("aria-label", dark ? "Switch to light mode" : "Switch to dark mode");
     try { mode === "system" ? localStorage.removeItem("jb-mode") : localStorage.setItem("jb-mode", mode); } catch {}
     dispatchEvent(new CustomEvent("jb:mode", { detail: mode }));
