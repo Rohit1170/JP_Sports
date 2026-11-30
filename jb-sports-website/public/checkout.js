@@ -226,8 +226,29 @@ function goStep(step) {
   checkout.scrollTo({ top: 0 });
 }
 
+/* Only signed-in customers can order: checkout first sends guests to sign in (or join), then reopens
+   with the same cart. The server enforces this too. Orders in the admin preview aren't recorded, so it skips this. */
+let resumeCheckout = false;
+function askSignIn(msg = "Sign in or create an account to place your order") {
+  resumeCheckout = true;
+  closeDrawers();
+  checkout.hidden = true; lockScroll(false);
+  toast(msg);
+  location.hash = "#/account";
+}
+// account.js calls this once the customer is fully signed in (new accounts after giving their name)
+function resumeAfterSignIn() {
+  if (!resumeCheckout) return false;
+  resumeCheckout = false;
+  location.hash = "";
+  openCheckout();
+  return true;
+}
+addEventListener("hashchange", () => { if (!/^#\/account/.test(location.hash)) resumeCheckout = false; }); // they went elsewhere
+
 function openCheckout() {
   if (!cartLines().length) { toast("Your cart is empty"); return; }
+  if (!PREVIEW_PARAM && !JBData.user()?.name) { askSignIn(); return; }
   closeDrawers();
   $("#stdEta").textContent = `Arrives ${fmtDay(addDays(4))} – ${fmtDay(addDays(6))}`;
   $("#expEta").textContent = `Arrives by ${fmtDay(addDays(2))}`;
@@ -324,6 +345,7 @@ payForm.addEventListener("submit", async (e) => {
   try { r = await submitOrder(m); }
   catch (err) {
     btn.classList.remove("is-busy");
+    if (err.status === 401) { await JBData.auth.logout(); askSignIn("Please sign in again to place your order"); return; } // session ended
     toast(err.message || "We couldn't place your order. Please try again.");
     renderCart(); renderSummary(); // shows any stock the server just reported
     return;

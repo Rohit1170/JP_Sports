@@ -191,8 +191,12 @@ function createOrder(body, user) {
 const forCustomer = ({ token, ...o }) => o;
 app.post("/api/orders", async (req, res) => {
   if (limited("o" + req.ip, 10, 10 * 60e3)) return res.status(429).json({ error: "Too many orders from this connection. Please try again later." });
+  // only signed-in customers can order; the order goes to their verified email, whatever the form said
+  const user = currentUser(req, res);
+  if (!user) return res.status(401).json({ error: "Please sign in to place your order.", signIn: true });
   try {
-    const { order, stock } = createOrder(req.body || {}, currentUser(req, res));
+    const body = req.body || {};
+    const { order, stock } = createOrder({ ...body, customer: { ...(body.customer || {}), email: user.email } }, user);
     const pay = order.payment === "upi" ? await upi.payInfo(order) : null; // QR + link for the next screen
     res.status(201).json({ order: forCustomer(order), token: order.token, stock, pay });
   } catch (err) {

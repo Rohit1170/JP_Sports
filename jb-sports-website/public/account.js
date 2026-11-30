@@ -76,6 +76,7 @@
     if (!p && tab === "wishlist") { page.innerHTML = `<div class="container acct__guestWish"><section class="acct__panel">${PANELS.wishlist()}<p class="acct__guestNote"><a href="#/account" class="arrow-link">Sign in to track orders and save addresses <svg viewBox="0 0 16 16"><path d="M6 3l5 5-5 5"/></svg></a></p></section></div>`; document.title = "Wishlist – JB Sports"; return; }
     if (!p) { page.innerHTML = signInHTML(); mountSignIn("email"); return; }
     if (!p.name) { page.innerHTML = signInHTML(); mountSignIn("name"); return; } // new account: ask their name once
+    if (resumeAfterSignIn()) return; // came here from checkout: go straight back to it
     const orders = myOrders(p);
     const saved = orders.reduce((s, o) => s + (o.discount || 0) + o.items.reduce((a, l) => { const pr = byId(l.id); return a + (pr && pr.mrp > l.price ? (pr.mrp - l.price) * l.qty : 0); }, 0), 0);
     const since = new Date(p.createdAt).toLocaleDateString("en-IN", { month: "long", year: "numeric" });
@@ -449,7 +450,8 @@
     const p = getProfile(), box = $("#savedAddr");
     if (!p) { box.hidden = true; $("#saveAddrRow").hidden = true; return; }
     const f = $("#addressForm").elements;
-    if (!f.email.value) { f.name.value = p.name; f.email.value = p.email; f.phone.value = p.phone || ""; }
+    if (!f.name.value) { f.name.value = p.name; f.phone.value = p.phone || ""; }
+    f.email.value = p.email; f.email.readOnly = true; // orders go to the signed-in account's email
     if (!p.addresses.length) { box.hidden = true; $("#saveAddrRow").hidden = false; return; }
     const def = p.addresses.find((a) => a.isDefault) || p.addresses[0];
     box.hidden = false;
