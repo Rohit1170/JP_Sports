@@ -1,0 +1,569 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>JB Sports – The Fitness &amp; Sports Store</title>
+  <meta name="description" content="JB Sports – the fitness &amp; sports store. Shop football, cricket, badminton, basketball, gym and fitness gear.">
+  <link rel="icon" href="images/emblem.png">
+  <link rel="preload" as="image" href="images/emblem-dark.png">
+  <link rel="preload" as="image" href="images/wordmark-dark.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&family=Russo+One&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="fx.css">
+  <!-- apply the saved / system colour mode before first paint so there's no flash -->
+  <script>
+    try {
+      const m = localStorage.getItem("jb-mode") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+      if (m === "dark") document.documentElement.dataset.mode = "dark";
+    } catch (e) {}
+  </script>
+</head>
+<body class="is-loading">
+
+  <!-- Intro: quiet and precise. "Train · Play · Win" rises and dissolves, the emblem resolves from soft focus,
+       the wordmark glides up over a hairline progress line, then the whole screen wipes upward into the site.
+       Repeat visits in the same session skip the opening line. Timeline in styles.css, timing in script.js. -->
+  <div class="loader" id="loader" role="status" aria-live="polite" aria-label="Loading JB Sports">
+    <div class="loader__bg" aria-hidden="true">
+      <span class="loader__orb loader__orb--a"></span>
+      <span class="loader__orb loader__orb--b"></span>
+      <span class="loader__grain"></span>
+    </div>
+    <div class="loader__center">
+      <p class="intro-line" aria-hidden="true">
+        <span><i>Train</i></span><b>·</b><span><i>Play</i></span><b>·</b><span><i>Win</i></span>
+      </p>
+      <div class="loader__brand">
+        <img src="images/emblem-dark.png" alt="" class="loader__emblem">
+        <img src="images/wordmark-dark.png" alt="JB Sports – The Fitness &amp; Sports Store" class="loader__wordmark">
+        <div class="loader__progress" aria-hidden="true"><span id="loaderBar"></span></div>
+      </div>
+    </div>
+    <div class="loader__meta" aria-hidden="true">
+      <span>JB Sports</span>
+      <span class="loader__count"><span id="loaderPct">0</span>%</span>
+      <span>The Fitness &amp; Sports Store</span>
+    </div>
+    <button class="intro-skip" id="introSkip" type="button">Skip intro</button>
+  </div>
+
+  <div class="scroll-progress" aria-hidden="true"><span id="scrollProgress"></span></div>
+  <div class="cursor" aria-hidden="true"><span class="cursor__dot"></span><span class="cursor__ring"><b>VIEW</b></span></div>
+
+  <!-- Header -->
+  <header class="header" id="header">
+    <div class="header__inner container">
+      <button class="icon-btn menu-toggle" id="menuToggle" aria-label="Open menu">
+        <svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+      </button>
+      <a href="#" class="brand" aria-label="JB Sports home">
+        <img src="images/emblem.png" alt="" class="brand__emblem">
+        <img src="images/wordmark.png" alt="JB Sports – The Fitness &amp; Sports Store" class="brand__wordmark">      </a>
+      <nav class="nav" id="nav">
+        <div class="nav__item has-mega">
+          <a href="#sports">Shop by Sports</a>
+          <div class="mega">
+            <div class="mega__col"><h4>Team Sports</h4><a href="#">Football</a><a href="#">Cricket</a><a href="#">Basketball</a><a href="#">Volleyball</a><a href="#">Hockey</a></div>
+            <div class="mega__col"><h4>Racquet</h4><a href="#">Badminton</a><a href="#">Pickleball</a><a href="#">Tennis</a><a href="#">Table Tennis</a></div>
+            <div class="mega__col"><h4>Fitness</h4><a href="#">Training &amp; Gym</a><a href="#">Yoga</a><a href="#">Running</a><a href="#">Skating</a></div>
+            <div class="mega__promo"><div class="mega__promo-art" data-art="ball" data-img="menu/sports"></div><strong>Match Balls</strong><a href="#" class="link-arrow">Shop now →</a></div>
+          </div>
+        </div>
+        <div class="nav__item has-mega">
+          <a href="#">Footwear</a>
+          <div class="mega">
+            <div class="mega__col"><h4>Football</h4><a href="#">Studs</a><a href="#">Turf Shoes</a><a href="#">Futsal</a></div>
+            <div class="mega__col"><h4>Court</h4><a href="#">Badminton Shoes</a><a href="#">Basketball Shoes</a><a href="#">Cricket Shoes</a></div>
+            <div class="mega__col"><h4>Lifestyle</h4><a href="#">Sneakers</a><a href="#">Running Shoes</a><a href="#">Kids Shoes</a></div>
+            <div class="mega__promo"><div class="mega__promo-art" data-art="shoe" data-img="menu/footwear"></div><strong>Football Studs</strong><a href="#" class="link-arrow">Shop now →</a></div>
+          </div>
+        </div>
+        <div class="nav__item"><a href="#">Fitness</a></div>
+        <div class="nav__item"><a href="#new" class="pill pill--red">New</a></div>
+        <div class="nav__item"><a href="#drop">Sale</a></div>
+      </nav>
+      <div class="header__actions">
+        <button class="icon-btn mode-toggle" id="modeToggle" aria-label="Switch to dark mode" title="Dark / light mode">
+          <svg class="mode-toggle__sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg>
+          <svg class="mode-toggle__moon" viewBox="0 0 24 24"><path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11Z"/></svg>
+        </button>
+        <button class="icon-btn" id="searchOpen" aria-label="Search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></button>
+        <a class="icon-btn hide-sm wa-head" id="waHead" href="#" target="_blank" rel="noopener" aria-label="Chat on WhatsApp" title="Chat on WhatsApp"><svg viewBox="0 0 24 24"><use href="#i-wa"/></svg></a>
+        <a class="icon-btn acct-btn" id="acctBtn" href="#/account" aria-label="My account"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg></a>
+        <a class="icon-btn" id="wishOpen" href="#/account/wishlist" aria-label="Wishlist" title="Wishlist"><svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10Z"/></svg><span class="badge" id="wishCount">0</span></a>
+        <button class="icon-btn" id="cartOpen" aria-label="Cart"><svg viewBox="0 0 24 24"><path d="M5 7h14l-1.2 12.2a2 2 0 0 1-2 1.8H8.2a2 2 0 0 1-2-1.8Z"/><path d="M9 7V6a3 3 0 0 1 6 0v1"/></svg><span class="badge" id="cartCount">0</span></button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Search overlay -->
+  <div class="search" id="search" hidden>
+    <div class="container search__box">
+      <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+      <input type="search" id="searchInput" placeholder="Search for footballs, shoes, jerseys…" autocomplete="off">
+      <button class="icon-btn" id="searchClose" aria-label="Close search"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </div>
+    <div class="container search__results" id="searchResults"></div>
+  </div>
+
+  <main>
+    <!-- Sport category page (shown for #/sport/<slug>; homepage sections are hidden meanwhile) -->
+    <section class="catpage" id="catpage" hidden aria-live="polite"></section>
+    <!-- My account (#/account/<tab>): profile, orders, addresses, wishlist, themes & skins -->
+    <section class="acct" id="acctPage" hidden></section>
+
+    <!-- Cinematic hero: the headline shrinks away while the product grows to fill the screen (scroll-driven, fx.js) -->
+    <section class="cine" id="hero" data-scroll>
+      <div class="cine__sticky">
+        <div class="cine__glow" aria-hidden="true"></div>
+        <!-- interactive dot field (fx.js): breathes, follows the cursor, ripples on click -->
+        <div class="cine__pattern" aria-hidden="true"><canvas class="cine__field" id="heroField"></canvas></div>
+        <div class="cine__copy">
+          <span class="eyebrow cine__eyebrow">The fitness &amp; sports store</span>
+          <h1 class="cine__title" aria-label="Gear up. Level up.">
+            <span class="cine__line"><span>GEAR UP.</span></span>
+            <span class="cine__line cine__line--accent"><span>LEVEL UP.</span></span>
+          </h1>
+          <p class="cine__sub">Football, cricket, badminton, gym &amp; more — gear built for every game.</p>
+          <div class="cine__ctas">
+            <a href="#new" class="btn btn--accent magnetic arrow-btn"><span id="heroCta">Shop now</span> <span class="arrow-btn__icon" aria-hidden="true"><i>→</i><i>→</i></span></a>
+            <a href="#passion" class="arrow-link"><span id="heroLink">Explore sports</span> <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg></a>
+          </div>
+        </div>
+        <div class="cine__media" data-cursor="view">
+          <img src="images/best/best-1.jpg" alt="Featured product" id="heroImg">
+          <div class="cine__caption">
+            <span class="eyebrow" id="heroCapLabel">Featured</span>
+            <h2 id="heroCaption">Engineered<br>for speed.</h2>
+            <a href="#trending" class="arrow-link arrow-link--light">See what's trending <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg></a>
+          </div>
+        </div>
+        <div class="cine__hint" aria-hidden="true"><span></span>Scroll</div>
+      </div>
+    </section>
+
+    <!-- Christmas banner (only shown in the Christmas theme) -->
+    <div class="xmas-banner container">
+      <span class="xmas-banner__icon">🎄</span>
+      <div><strong>Merry Christmas from JB Sports!</strong><span>Extra 10% off sitewide with code <b>XMAS10</b> · Free gift wrapping on every order</span></div>
+      <a href="#new" class="btn btn--light">Shop gifts</a>
+    </div>
+
+    <!-- Giant marquee: speeds up and flips direction with your scroll -->
+    <div class="mega-marquee" aria-hidden="true">
+      <div class="mega-marquee__row" data-dir="1"><div class="mega-marquee__track" id="mq1">FOOTBALL <i>✦</i> CRICKET <i>✦</i> BADMINTON <i>✦</i> BASKETBALL <i>✦</i> FITNESS <i>✦</i> RUNNING <i>✦</i>&nbsp;</div></div>
+      <div class="mega-marquee__row mega-marquee__row--outline" data-dir="-1"><div class="mega-marquee__track" id="mq2">GEAR UP <i>✦</i> LEVEL UP <i>✦</i> PLAY HARD <i>✦</i> TRAIN SMART <i>✦</i> MOVE FAST <i>✦</i>&nbsp;</div></div>
+    </div>
+
+    <!-- New arrivals -->
+    <section class="section container reveal" id="new">
+      <div class="section__head">
+        <h2 id="newTitle">NEW ARRIVALS</h2>
+        <div class="tabs" id="newTabs">
+          <button class="tab is-active" data-filter="all">All</button>
+          <button class="tab" data-filter="football">Football</button>
+          <button class="tab" data-filter="basketball">Basketball</button>
+          <button class="tab" data-filter="badminton">Badminton</button>
+        </div>
+      </div>
+      <div class="grid grid--4" id="newGrid"></div>
+      <div class="center"><a href="#" class="arrow-link">View all new arrivals <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg></a></div>
+    </section>
+
+    <!-- Sections created in the admin panel -->
+    <div id="customSections"></div>
+
+    <!-- Statement: words light up one by one as you scroll -->
+    <section class="statement" data-scroll>
+      <div class="statement__sticky container">
+        <p class="statement__text" data-words>We don't just sell gear. We fuel every sprint, every set and every match, from your first game to your best one.</p>
+      </div>
+    </section>
+
+    <!-- Stacking sport panels -->
+    <section class="stack" id="passion">
+      <div class="container stack__intro reveal">
+        <span class="eyebrow" id="passionEyebrow">Shop by passion</span>
+        <h2 class="stack__heading" id="passionTitle">Pick your game.</h2>
+      </div>
+      <article class="panel" style="--pc1:#0d2c52;--pc2:#061528">
+        <div class="container panel__inner">
+          <div class="panel__text">
+            <span class="panel__num">01</span>
+            <h3>FOOTBALL</h3>
+            <p>Studs, turf shoes, match balls and team jerseys for every pitch.</p>
+            <a href="#/sport/football" class="arrow-link arrow-link--light">Shop football <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg></a>
+          </div>
+          <div class="panel__media" data-cursor="view"><img src="images/best/best-2.jpg" alt="Football studs" loading="lazy"></div>
+        </div>
+      </article>
+      <article class="panel" style="--pc1:#0f4a2c;--pc2:#05200f">
+        <div class="container panel__inner">
+          <div class="panel__text">
+            <span class="panel__num">02</span>
+            <h3>CRICKET</h3>
+            <p>Shoes built for long innings, plus bats, balls and protective gear.</p>
+            <a href="#/sport/cricket" class="arrow-link arrow-link--light">Shop cricket <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg></a>
+          </div>
+          <div class="panel__media" data-cursor="view"><img src="images/collections/collection-2.jpg" alt="Cricket shoes with bat and ball" loading="lazy"></div>
+        </div>
+      </article>
+      <article class="panel" style="--pc1:#7a3410;--pc2:#2a0f02">
+        <div class="container panel__inner">
+          <div class="panel__text">
+            <span class="panel__num">03</span>
+            <h3>RACQUET</h3>
+            <p>Badminton, pickleball and tennis — own every inch of the court.</p>
+            <a href="#/sport/badminton" class="arrow-link arrow-link--light">Shop racquet sports <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg></a>
+          </div>
+          <div class="panel__media" data-cursor="view"><img src="images/best/best-4.jpg" alt="Pickleball paddle and balls" loading="lazy"></div>
+        </div>
+      </article>
+      <article class="panel" style="--pc1:#1d1d1f;--pc2:#000">
+        <div class="container panel__inner">
+          <div class="panel__text">
+            <span class="panel__num">04</span>
+            <h3>FITNESS</h3>
+            <p>Bags, mats and training essentials. Made in reps, forged in sweat.</p>
+            <a href="#/sport/fitness" class="arrow-link arrow-link--light">Shop fitness <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg></a>
+          </div>
+          <div class="panel__media" data-cursor="view"><img src="images/best/best-5.jpg" alt="Gym bag and dumbbells" loading="lazy"></div>
+        </div>
+      </article>
+    </section>
+
+    <!-- Trending: pinned while the products slide sideways -->
+    <section class="hscroll" id="trending" data-scroll>
+      <div class="hscroll__sticky">
+        <div class="container hscroll__head">
+          <div><span class="eyebrow" id="trendingEyebrow">Hot right now</span><h2 id="trendingTitle">TRENDING AT JB</h2></div>
+          <p class="hscroll__hint">Keep scrolling <span aria-hidden="true">→</span></p>
+        </div>
+        <div class="hscroll__track" id="hTrack"></div>
+        <div class="container"><div class="hscroll__bar"><span id="hBar"></span></div></div>
+      </div>
+    </section>
+
+    <!-- Explore all sports -->
+    <section class="section container reveal" id="sports">
+      <div class="section__head"><h2 id="sportsTitle">EXPLORE ALL SPORTS</h2></div>
+      <div class="sports" id="sportsRow"></div>
+    </section>
+
+    <!-- Weekly price drop -->
+    <section class="section section--tint reveal" id="drop">
+      <div class="container">
+        <div class="section__head">
+          <h2 id="dropTitle">WEEKLY PRICE DROP</h2>
+          <div class="countdown" id="countdown" aria-label="Offer ends in"></div>
+        </div>
+        <div class="grid grid--4" id="dropGrid"></div>
+        <div class="center"><a href="#" class="arrow-link">View all deals <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg></a></div>
+      </div>
+    </section>
+
+    <!-- Collections carousel -->
+    <section class="section container reveal" id="turf">
+      <div class="collections" id="collections"></div>
+      <div class="collections__nav">
+        <button class="icon-btn round" id="colPrev" aria-label="Previous collection">‹</button>
+        <span id="colCount">1 / 3</span>
+        <button class="icon-btn round" id="colNext" aria-label="Next collection">›</button>
+      </div>
+    </section>
+
+    <!-- Numbers that count up when they come into view -->
+    <section class="stats container reveal" id="statsRow">
+      <div><b data-count="10000" data-suffix="+">0</b><span>Happy athletes</span></div>
+      <div><b data-count="500" data-suffix="+">0</b><span>Products in store</span></div>
+      <div><b data-count="25" data-suffix="+">0</b><span>Sports covered</span></div>
+      <div><b data-count="4.8" data-decimals="1" data-suffix="★">0</b><span>Customer rating</span></div>
+    </section>
+
+    <!-- Trust strip -->
+    <section class="trust container reveal" id="trustRow">
+      <div><strong>Free Shipping</strong><span>On orders above ₹999</span></div>
+      <div><strong>Easy Returns</strong><span>7-day hassle-free returns</span></div>
+      <div><strong>EMI Available</strong><span>No-cost EMI on select cards</span></div>
+      <div><strong>Expert Advice</strong><span>Talk to our in-store team</span></div>
+    </section>
+
+    <!-- Newsletter -->
+    <section class="newsletter">
+      <div class="container newsletter__inner">
+        <div>
+          <h2 id="newsTitle">Join the JB Sports squad</h2>
+          <p id="newsText">Get early access to new stock, exclusive offers and training tips.</p>
+        </div>
+        <form id="newsForm" class="newsletter__form">
+          <input type="email" required placeholder="Enter your email" aria-label="Email">
+          <button class="btn btn--dark" type="submit">Subscribe</button>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <!-- Big closing call to action -->
+  <section class="bigcta">
+    <a href="#new" class="bigcta__link" data-cursor="go">
+      <span class="bigcta__eyebrow" id="ctaEyebrow">Ready when you are</span>
+      <span class="bigcta__text"><span id="ctaLine1">LET'S</span> <span id="ctaLine2">PLAY.</span></span>
+      <span class="bigcta__arrow magnetic" aria-hidden="true">→</span>
+    </a>
+  </section>
+
+  <footer class="footer">
+    <div class="container footer__grid">
+      <div>
+        <a href="#" class="brand brand--footer" aria-label="JB Sports home">
+          <span class="brand__badge"><img src="images/emblem.png" alt="" class="brand__emblem"></span>
+          <img src="images/wordmark-white.png" alt="JB Sports – The Fitness &amp; Sports Store" class="brand__wordmark">
+        </a>
+        <p class="footer__about" id="footerAbout">JB Sports – the fitness &amp; sports store. Quality gear for every game, every workout and every athlete.</p>
+      </div>
+      <div><h4>Shop</h4><a href="#">Football</a><a href="#">Cricket</a><a href="#">Badminton</a><a href="#">Basketball</a><a href="#">Fitness</a></div>
+      <div><h4>Help</h4><a href="#">Track Order</a><a href="#">Shipping Policy</a><a href="#">Returns &amp; Refunds</a><a href="#">Size Guide</a><a href="#">Contact Us</a></div>
+      <div><h4>Company</h4><a href="#">About Us</a><a href="#">Store Location</a><a href="#">Bulk &amp; Team Orders</a><a href="#">Careers</a><a href="#">Blogs</a></div>
+    </div>
+    <div class="container footer__bottom">
+      <span>© <span id="year"></span> JB Sports. All rights reserved.</span>
+      <span>Terms · Privacy</span>
+    </div>
+  </footer>
+
+  <!-- Mobile drawer -->
+  <div class="overlay" id="overlay" hidden></div>
+  <aside class="drawer drawer--left" id="mobileNav" aria-label="Menu">
+    <div class="drawer__head"><img src="images/wordmark.png" alt="JB Sports" class="drawer__logo"><button class="icon-btn" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <div class="drawer__body mobile-links">
+      <a href="#sports">Shop by Sports</a><a href="#">Footwear</a><a href="#">Fitness</a><a href="#new">New</a><a href="#drop">Sale</a><a href="#/account/wishlist">Wishlist</a><a href="#/account">My Account</a><a href="#" class="js-wa">Chat on WhatsApp</a>
+    </div>
+  </aside>
+
+  <!-- Cart drawer -->
+  <aside class="drawer drawer--right" id="cart" aria-label="Cart">
+    <div class="drawer__head"><strong>Your Cart</strong><button class="icon-btn" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <div class="drawer__body" id="cartItems"></div>
+    <div class="drawer__foot">
+      <div class="ship-bar"><div class="ship-bar__fill" id="shipFill"></div></div>
+      <p class="ship-msg" id="shipMsg"></p>
+      <div class="cart-total"><span>Subtotal</span><strong id="cartTotal">₹0</strong></div>
+      <button class="btn btn--dark btn--block" id="checkoutBtn">Checkout</button>
+    </div>
+  </aside>
+
+  <!-- Product page (opens over the store) -->
+  <div class="modal" id="pdp" hidden role="dialog" aria-modal="true" aria-labelledby="pdpTitle">
+    <div class="modal__backdrop" data-pdp-close></div>
+    <div class="modal__panel pdp">
+      <button class="icon-btn modal__close" data-pdp-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      <!-- Image gallery: main viewer (hover to zoom, swipe, ← →) + thumbnails -->
+      <div class="pdp__gallery">
+        <div class="gal" id="gal">
+          <div class="gal__stage" id="galStage"></div>
+          <button class="gal__nav gal__nav--prev" id="galPrev" type="button" aria-label="Previous image"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></button>
+          <button class="gal__nav gal__nav--next" id="galNext" type="button" aria-label="Next image"><svg viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></button>
+          <span class="gal__count" id="galCount" aria-live="polite"></span>
+          <span class="gal__hint" aria-hidden="true">Hover to zoom</span>
+        </div>
+        <div class="gal__thumbs" id="galThumbs" aria-label="Product images"></div>
+      </div>
+      <div class="pdp__info">
+        <p class="pdp__crumb" id="pdpCrumb"></p>
+        <h2 id="pdpTitle"></h2>
+        <p class="pdp__rating"><span class="stars" aria-hidden="true">★★★★★</span> <span id="pdpRating"></span></p>
+        <div class="price pdp__price" id="pdpPrice"></div>
+        <p class="pdp__tax" id="pdpTax"></p>
+        <p class="pdp__desc" id="pdpDesc" hidden></p>
+        <div id="pdpSizeWrap">
+          <div class="pdp__label"><span>Select size</span><a href="#" onclick="return false">Size guide</a></div>
+          <div class="sizes" id="pdpSizes" role="radiogroup" aria-label="Size"></div>
+          <p class="field-error" id="pdpSizeErr"></p>
+        </div>
+        <div class="pdp__label"><span>Quantity</span></div>
+        <div class="qty qty--lg"><button id="pdpMinus" aria-label="Decrease quantity">−</button><span id="pdpQty">1</span><button id="pdpPlus" aria-label="Increase quantity">+</button></div>
+        <div class="pdp__actions">
+          <button class="btn btn--outline" id="pdpAdd">Add to cart</button>
+          <button class="btn btn--accent" id="pdpBuy">Buy now</button>
+        </div>
+        <form class="pdp__pin" id="pdpPinForm" novalidate>
+          <input id="pdpPin" inputmode="numeric" maxlength="6" placeholder="Enter delivery pincode" aria-label="Delivery pincode">
+          <button class="link-arrow" type="submit">Check</button>
+        </form>
+        <p class="pdp__pinmsg" id="pdpPinMsg"></p>
+        <ul class="pdp__perks">
+          <li>🚚 Free shipping above ₹999</li><li>↩️ 7-day easy returns</li><li>✅ 100% genuine products</li><li>💵 Cash on delivery available</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- Checkout: address → payment → confirmation -->
+  <div class="checkout" id="checkout" hidden role="dialog" aria-modal="true" aria-label="Checkout">
+    <header class="checkout__head">
+      <div class="container checkout__head-inner">
+        <img src="images/wordmark.png" alt="JB Sports" class="checkout__logo">
+        <ol class="steps" id="steps">
+          <li data-step="address"><span>1</span>Address</li>
+          <li data-step="payment"><span>2</span>Payment</li>
+          <li data-step="done"><span>3</span>Confirmed</li>
+        </ol>
+        <button class="icon-btn" id="checkoutClose" aria-label="Close checkout"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      </div>
+    </header>
+
+    <div class="checkout__body container">
+      <div class="checkout__main">
+
+        <!-- Step 1: address + delivery speed -->
+        <section class="co-step" data-step="address">
+          <form id="addressForm" novalidate>
+            <div class="co-card saved-addr" id="savedAddr" hidden></div>
+            <div class="co-card">
+              <h3>Contact details</h3>
+              <div class="form-grid">
+                <label class="field"><span>Full name</span><input name="name" autocomplete="name" required></label>
+                <label class="field"><span>Mobile number</span><input name="phone" inputmode="numeric" maxlength="10" autocomplete="tel-national" placeholder="10-digit number" required></label>
+                <label class="field field--wide"><span>Email</span><input name="email" type="email" autocomplete="email" placeholder="for order updates" required></label>
+              </div>
+            </div>
+            <div class="co-card">
+              <h3>Delivery address</h3>
+              <div class="form-grid">
+                <label class="field"><span>Pincode</span><input name="pin" inputmode="numeric" maxlength="6" autocomplete="postal-code" required></label>
+                <label class="field"><span>City</span><input name="city" autocomplete="address-level2" required></label>
+                <label class="field field--wide"><span>House no., building, street</span><input name="line1" autocomplete="address-line1" required></label>
+                <label class="field field--wide"><span>Area, landmark <em>(optional)</em></span><input name="line2" autocomplete="address-line2"></label>
+                <label class="field"><span>State</span>
+                  <select name="state" autocomplete="address-level1" required>
+                    <option value="">Select state</option>
+                    <option>Andhra Pradesh</option><option>Arunachal Pradesh</option><option>Assam</option><option>Bihar</option><option>Chhattisgarh</option><option>Delhi</option><option>Goa</option><option>Gujarat</option><option>Haryana</option><option>Himachal Pradesh</option><option>Jammu &amp; Kashmir</option><option>Jharkhand</option><option>Karnataka</option><option>Kerala</option><option>Madhya Pradesh</option><option>Maharashtra</option><option>Manipur</option><option>Meghalaya</option><option>Mizoram</option><option>Nagaland</option><option>Odisha</option><option>Puducherry</option><option>Punjab</option><option>Rajasthan</option><option>Sikkim</option><option>Tamil Nadu</option><option>Telangana</option><option>Tripura</option><option>Uttar Pradesh</option><option>Uttarakhand</option><option>West Bengal</option>
+                  </select>
+                </label>
+                <div class="field"><span>Address type</span>
+                  <div class="chip-group">
+                    <label class="chip"><input type="radio" name="type" value="Home" checked><span>🏠 Home</span></label>
+                    <label class="chip"><input type="radio" name="type" value="Work"><span>🏢 Work</span></label>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="co-card">
+              <h3>Delivery speed</h3>
+              <div class="options">
+                <label class="option"><input type="radio" name="speed" value="standard" checked>
+                  <span class="option__body"><strong>Standard delivery</strong><small id="stdEta"></small></span><b id="stdFee"></b></label>
+                <label class="option"><input type="radio" name="speed" value="express">
+                  <span class="option__body"><strong>Express delivery</strong><small id="expEta"></small></span><b>₹149</b></label>
+              </div>
+            </div>
+            <label class="save-addr" id="saveAddrRow" hidden><input type="checkbox" id="saveAddr" checked> Save this address to my account</label>
+            <button class="btn btn--accent btn--block btn--lg" type="submit">Continue to payment →</button>
+          </form>
+        </section>
+
+        <!-- Step 2: payment -->
+        <section class="co-step" data-step="payment" hidden>
+          <div class="co-card co-card--row">
+            <div><h3>Delivering to</h3><p id="deliverTo"></p></div>
+            <button class="link-arrow" type="button" data-goto="address">Change</button>
+          </div>
+          <form id="payForm" novalidate>
+            <div class="co-card">
+              <h3>Choose payment method</h3>
+              <div class="paymethods" id="payMethods">
+                <label class="paymethod" id="upiMethod"><input type="radio" name="method" value="upi" checked><span class="paymethod__head"><span class="paymethod__icon">📱</span><strong>UPI</strong><small>Google Pay, PhonePe, Paytm, BHIM or any UPI app</small></span></label>
+                <div class="paymethod__panel" data-panel="upi">
+                  <p class="muted">On the next screen, scan the QR code or tap to open your UPI app. The amount is filled in for you. Then enter the 12-digit UPI reference number from your app.</p>
+                </div>
+
+                <label class="paymethod"><input type="radio" name="method" value="cod"><span class="paymethod__head"><span class="paymethod__icon">💵</span><strong>Cash on delivery</strong><small>Pay with cash or UPI at your door</small></span></label>
+                <div class="paymethod__panel" data-panel="cod" hidden>
+                  <p class="muted">Keep the exact amount ready. Our delivery partner also accepts UPI on delivery.</p>
+                </div>
+              </div>
+              <p class="demo-note">Cards and net banking are coming soon. UPI payments go straight to JB Sports' account.</p>
+            </div>
+            <button class="btn btn--accent btn--block btn--lg" type="submit" id="payBtn">Pay now</button>
+          </form>
+        </section>
+
+        <!-- Step 2b: pay by UPI (QR / open the UPI app), then enter the UPI reference number -->
+        <section class="co-step" data-step="upi" hidden>
+          <div class="co-card upi-pay">
+            <div class="upi-pay__head">
+              <div><small>Pay to</small><b id="upiPayee"></b><span class="upi-pay__id"><span id="upiId"></span> <button type="button" class="link-arrow" id="upiCopy">Copy</button></span></div>
+              <div class="upi-pay__amount"><small>Amount</small><b id="upiAmount"></b></div>
+            </div>
+            <a class="btn btn--accent btn--block btn--lg upi-pay__open" id="upiOpen" href="#">Open UPI app to pay</a>
+            <div class="upi-pay__qr">
+              <div class="upi-pay__code" id="upiQr" aria-label="UPI QR code"></div>
+              <ol class="upi-pay__steps">
+                <li>Open any UPI app: GPay, PhonePe, Paytm, BHIM or your bank's app</li>
+                <li>Scan this code. The amount and order number are already filled in</li>
+                <li>Pay, then enter the 12-digit <b>UPI reference number</b> (UTR) below</li>
+              </ol>
+            </div>
+            <p class="upi-pay__hold" id="upiHold"></p>
+          </div>
+          <form class="co-card" id="utrForm" novalidate>
+            <h3>I've paid</h3>
+            <label class="field"><span>UPI reference number (UTR) <em>shown as "UPI Ref No." or "UTR" in your payment app</em></span><input name="utr" inputmode="numeric" maxlength="12" placeholder="12 digits" autocomplete="off"></label>
+            <button class="btn btn--accent btn--block btn--lg" type="submit">Submit payment reference</button>
+            <p class="muted upi-pay__note">We check every payment against our bank account before packing. Never share your UPI PIN with anyone.</p>
+          </form>
+        </section>
+
+        <!-- Step 3: confirmation -->
+        <section class="co-step" data-step="done" hidden>
+          <div class="co-card success">
+            <div class="success__check" aria-hidden="true"><svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="24"/><path d="M15 27l7 7 15-16"/></svg></div>
+            <h2 id="successTitle">Order placed!</h2>
+            <p class="muted" id="successSub"></p>
+            <div class="success__meta" id="successMeta"></div>
+          </div>
+          <div class="co-card">
+            <h3>Track your order</h3>
+            <ol class="track" id="track"></ol>
+          </div>
+          <div class="co-card join" id="joinCard" hidden></div>
+          <div class="success__actions">
+            <button class="btn btn--accent" id="continueShopping">Continue shopping</button>
+          </div>
+        </section>
+      </div>
+
+      <aside class="checkout__summary" id="orderSummary" aria-label="Order summary"></aside>
+    </div>
+
+    <div class="processing" id="processing" hidden role="alert">
+      <div class="processing__box">
+        <span class="processing__spinner" aria-hidden="true"></span>
+        <strong id="processingText">Processing payment…</strong>
+        <small>Please don't close or refresh this page</small>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status"></div>
+  <canvas class="snow" id="snow" aria-hidden="true"></canvas>
+
+  <!-- WhatsApp chat (number + greeting set in the admin panel) -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="i-wa" viewBox="0 0 24 24"><path d="M12 2.6a9.4 9.4 0 0 0-8.1 14.1L2.6 21.4l4.8-1.3A9.4 9.4 0 1 0 12 2.6Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M8.7 7.4c.2-.4.5-.4.8-.4h.6c.2 0 .4.1.5.4l.8 1.9c.1.2 0 .5-.1.7l-.6.7c-.1.1-.1.3 0 .5a6.7 6.7 0 0 0 3.2 2.8c.2.1.4.1.5-.1l.8-1c.2-.2.4-.2.6-.1l1.8.9c.3.1.4.3.4.5 0 .5-.2 1.5-.9 2-.6.5-1.6.6-2.4.4a10 10 0 0 1-6.1-5.4c-.5-1.2-.5-2.6.1-3.3Z" fill="currentColor" stroke="none"/></symbol></svg>
+  <a class="wa-fab" id="waFab" href="#" target="_blank" rel="noopener" aria-label="Chat with JB Sports on WhatsApp">
+    <span class="wa-fab__ring" aria-hidden="true"></span>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-wa"/></svg>
+    <span class="wa-fab__label"><b>Chat with us</b><small>Usually replies in minutes</small></span>
+  </a>
+  <script src="select.js"></script>
+  <script src="seed.js"></script>
+  <!--JB_BOOT-->
+  <script src="data.js"></script>
+  <script src="script.js"></script>
+  <script src="checkout.js"></script>
+  <script src="account.js"></script>
+  <script src="fx.js"></script>
+</body>
+</html>

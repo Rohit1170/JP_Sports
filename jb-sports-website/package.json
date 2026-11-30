@@ -1,0 +1,20 @@
+{
+  "name": "jb-sports",
+  "version": "1.0.0",
+  "private": true,
+  "description": "JB Sports online store: website, admin panel and server",
+  "main": "server/server.js",
+  "scripts": {
+    "start": "node --experimental-sqlite --disable-warning=ExperimentalWarning --env-file-if-exists=.env server/server.js",
+    "test-email": "node --env-file-if-exists=.env server/test-email.js",
+    "dev": "node --watch --experimental-sqlite --disable-warning=ExperimentalWarning --env-file-if-exists=.env server/server.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "nodemailer": "^6.9.16",
+    "qrcode": "^1.5.4"
+  }
+}
