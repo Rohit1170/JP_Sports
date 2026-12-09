@@ -186,7 +186,7 @@ function renderSummary() {
         <input id="couponInput" placeholder="Coupon code" value="${order.coupon}" aria-label="Coupon code" ${order.coupon ? "disabled" : ""}>
         ${order.coupon ? `<button type="button" class="link-arrow" id="couponRemove">Remove</button>` : `<button class="link-arrow" type="submit">Apply</button>`}
       </form>
-      <p class="coupon__hint" id="couponMsg">${order.coupon ? `✅ ${order.coupon} applied — ${COUPONS[order.coupon].label}` : "Try <b>JB10</b> for 10% off"}</p>`}
+      <p class="coupon__hint" id="couponMsg">${order.coupon ? `✅ ${order.coupon} applied: ${COUPONS[order.coupon].label}` : "Try <b>JB10</b> for 10% off"}</p>`}
       <dl class="sum-rows">
         <div><dt>Subtotal</dt><dd>${inr(t.sub)}</dd></div>
         ${t.discount ? `<div class="sum-rows__save"><dt>Coupon (${order.coupon})</dt><dd>−${inr(t.discount)}</dd></div>` : ""}
@@ -450,6 +450,7 @@ function placeOrder(record) {
     ["Packed", fmtDay(addDays(1))], ["Shipped", fmtDay(addDays(order.speed === "express" ? 1 : 2))], ["Delivered", `by ${fmtDay(addDays(eta))}`]];
   $("#track").innerHTML = track.map(([s, d, done]) => `<li class="${done ? "is-done" : ""}"><b>${s}</b><small>${d}</small></li>`).join("");
   goStep("done"); // renders the summary while the cart still holds the purchased items
+  const tl = $("#trackThis"); if (tl) tl.href = `#/track/${encodeURIComponent(id)}`; // the Track order page (track.js)
   if (!order.resumed) { cart = {}; renderCart(); }
   $(".sum-rows").innerHTML = `<div class="sum-rows__total"><dt>${upiPaid ? "Paid by UPI (being checked)" : "To pay on delivery"}</dt><dd>${inr(total)}</dd></div>`;
 }
@@ -464,6 +465,7 @@ function resetOrder() {
   addressForm.elements.speed.value = "standard";
 }
 $("#continueShopping").onclick = () => { closeCheckout(); scrollTo({ top: 0, behavior: "smooth" }); };
+$("#trackThis")?.addEventListener("click", () => closeCheckout());
 
 document.addEventListener("keydown", (e) => {
   if (!pdp.hidden && (e.key === "ArrowLeft" || e.key === "ArrowRight") && !e.target.closest("input, textarea")) { showShot(gal.i + (e.key === "ArrowRight" ? 1 : -1)); return; }

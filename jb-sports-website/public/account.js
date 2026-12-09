@@ -63,8 +63,27 @@
     if (!btn) return;
     btn.classList.toggle("is-signed", !!p);
     btn.innerHTML = p ? `<span class="acct-btn__avatar">${esc(initials(p.name || p.email))}</span>` : icon(I.profile);
-    btn.setAttribute("aria-label", p ? `My account — ${p.name || p.email}` : "My account");
+    btn.setAttribute("aria-label", p ? `My account, ${p.name || p.email}` : "My account");
+    const head = $("#pmenuHead");
+    if (head) head.innerHTML = p
+      ? `<span class="acct-btn__avatar">${esc(initials(p.name || p.email))}</span><span><b>${esc(p.name || "My account")}</b><small>${esc(p.email || p.phone || "")}</small></span>`
+      : `<span><b>Welcome to JB Sports</b><small>Sign in to see orders and saved addresses</small></span><a href="#/account" class="btn btn--primary pmenu__cta">Sign in / Create account</a>`;
   }
+
+  /* ---------- Profile menu (opens from the header avatar) ---------- */
+  (() => {
+    const btn = $("#acctBtn"), menu = $("#pmenu");
+    if (!btn || !menu) return;
+    const open = (on) => { menu.hidden = !on; btn.setAttribute("aria-expanded", on); };
+    btn.addEventListener("click", (e) => { e.stopPropagation(); open(menu.hidden); });
+    // links close it; the dark-mode switch keeps it open so you see it flip
+    menu.addEventListener("click", (e) => { if (e.target.closest("a")) open(false); });
+    document.addEventListener("click", (e) => { if (!menu.hidden && !e.target.closest(".pmenu-wrap")) open(false); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !menu.hidden) { open(false); btn.focus(); } });
+    const mode = $("#modeToggle");
+    const sync = () => mode.setAttribute("aria-checked", document.documentElement.dataset.mode === "dark");
+    sync(); addEventListener("jb:mode", sync);
+  })();
 
   /* ---------- Page ---------- */
   let tab = "overview";
@@ -267,7 +286,7 @@
             <ul>${o.items.map((l) => `<li><span>${esc(l.name)}${l.size ? ` · Size ${esc(l.size)}` : ""} × ${l.qty}</span><b>${inr(l.price * l.qty)}</b></li>`).join("")}</ul>
             <p class="muted">Delivered to ${esc(o.customer.name)}, ${[o.customer.line1, o.customer.city, o.customer.state, o.customer.pin].filter(Boolean).map(esc).join(", ")}</p>
           </details>
-          <div class="acct-order__actions"><button type="button" class="btn btn--outline" data-again="${o.id}">Buy again</button><button type="button" class="btn btn--ghost-acct" data-invoice="${o.id}">Invoice</button></div>
+          <div class="acct-order__actions">${o.status !== "cancelled" ? `<a class="btn btn--accent" href="#/track/${esc(o.id)}">Track order</a>` : ""}<button type="button" class="btn btn--outline" data-again="${o.id}">Buy again</button><button type="button" class="btn btn--ghost-acct" data-invoice="${o.id}">Invoice</button></div>
         </article>`).join("") : `<div class="acct-empty">${icon(I.bag)}<b>No orders yet</b><span>Orders placed with ${esc(p.email)} appear here.</span><a href="#new" class="btn btn--accent">Start shopping</a></div>`}`;
     },
     addresses(p) {

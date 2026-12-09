@@ -55,7 +55,7 @@
     ["badminton", "Badminton", "images/sports/badminton.jpg", "shuttle", "Court shoes with grip and speed for every rally."],
     ["basketball", "Basketball", "images/sports/basketball.jpg", "basketball", "Match balls and high-support shoes for the paint."],
     ["volleyball", "Volleyball", "images/sports/volleyball.jpg", "volleyball", "Match balls and gear for indoor and beach."],
-    ["pickleball", "Pickleball", "images/sports/pickleball.jpg", "paddle", "Paddles and balls — own every inch of the court."],
+    ["pickleball", "Pickleball", "images/sports/pickleball.jpg", "paddle", "Paddles and balls. Own every inch of the court."],
     ["track-field", "Track & Field", "images/sports/track-field.jpg", "shoe", "Spikes and running gear built for speed."],
     ["skating", "Skating", "images/collections/collection-3.jpg", "skate", "Inline skates for beginners through to speed racers."],
     ["fitness", "Fitness", "images/best/best-5.jpg", "dumbbell", "Bags, sneakers and training essentials."],
@@ -64,7 +64,7 @@
   /* Every text, image and the order of the homepage blocks; edited in the admin "Homepage content" view */
   const HOME = {
     order: ["marquee", "newArrivals", "custom", "statement", "passion", "trending", "sports", "drop", "collections", "stats", "trust", "newsletter"],
-    heroCta: "Shop now", heroLink: "Explore sports", heroImg: "images/best/best-1.jpg", heroCaptionLabel: "Featured", heroCaption: "Engineered\nfor speed.",
+    heroCta: "Shop now", heroLink: "Explore sports", heroImg: "images/best/hero-boot.jpg", heroCaptionLabel: "Featured", heroCaption: "Engineered\nfor speed.",
     marquee1: "FOOTBALL, CRICKET, BADMINTON, BASKETBALL, FITNESS, RUNNING",
     marquee2: "GEAR UP, LEVEL UP, PLAY HARD, TRAIN SMART, MOVE FAST",
     newTitle: "NEW ARRIVALS",
@@ -93,15 +93,15 @@
   const CONTENT = {
     products: PRODUCTS,
     categories: CATEGORIES,
-    hero: { eyebrow: "The fitness & sports store", line1: "GEAR UP.", line2: "LEVEL UP.", sub: "Football, cricket, badminton, gym & more — gear built for every game." },
+    hero: { eyebrow: "The fitness & sports store", line1: "GEAR UP.", line2: "LEVEL UP.", sub: "Football, cricket, badminton, gym & more. Gear built for every game." },
     announcements: ["Welcome to JB Sports 🏆", "Extra 10% off on orders Rs 5000+", "New gym & fitness stock just in", "Free Shipping on orders above Rs 999"],
     statement: "We don't just sell gear. We fuel every sprint, every set and every match, from your first game to your best one.",
-    builtins: { marquee: true, newArrivals: true, statement: true, passion: true, trending: true, sports: true, drop: true, collections: true, stats: true, trust: true, newsletter: true, bigcta: true },
+    builtins: { marquee: true, newArrivals: true, statement: true, passion: true, trending: true, sports: false, drop: true, collections: true, stats: true, trust: true, newsletter: true, bigcta: true },
     home: clone(HOME),
     theme: { skin: "normal", snow: true },
     whatsapp: { enabled: true, number: "919876543210", message: "Hi JB Sports! I have a question about…" },
     sections: [
-      { id: "sec-team", type: "banner", visible: true, eyebrow: "Bulk & team orders", title: "Kitting out a whole team?", text: "Jerseys, balls and shoes for clubs and schools — up to 20% off on team orders.", cta: "Shop football", link: "#/sport/football", img: "images/best/best-2.jpg", style: "brand" },
+      { id: "sec-team", type: "banner", visible: true, eyebrow: "Bulk & team orders", title: "Kitting out a whole team?", text: "Jerseys, balls and shoes for clubs and schools, with up to 20% off on team orders.", cta: "Shop football", link: "#/sport/football", img: "images/best/best-2.jpg", style: "brand" },
     ],
     coupons: [
       { code: "JB10", type: "percent", value: 10, min: 0, active: true },

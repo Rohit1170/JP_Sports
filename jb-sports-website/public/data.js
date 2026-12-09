@@ -153,6 +153,8 @@
     refreshMine();
     return r;
   }
+  // Track order: one order by its number + the phone or email used at checkout (checked by the server)
+  const trackOrder = async (id, who) => (await api("/api/orders/track", { method: "POST", body: { id, who } })).order;
   async function refreshMine() {
     const tokens = myTokens();
     if (!tokens.length && !user) return;
@@ -165,7 +167,7 @@
   }
 
   window.JBData = {
-    KEY, uid, clone, load, save, log, track, placeOrder, checkCoupon, isAdmin, auth, payInfo, submitUtr,
+    KEY, uid, clone, load, save, log, track, placeOrder, checkCoupon, isAdmin, auth, payInfo, submitUtr, trackOrder,
     // admin: a payment confirmed / rejected on the server, then the admin's copy of the store is reloaded
     async adminPayment(id, action) {
       await queue; // let earlier saves finish first

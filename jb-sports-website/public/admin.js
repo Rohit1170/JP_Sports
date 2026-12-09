@@ -65,6 +65,7 @@
 
   /* ---------- Icons ---------- */
   const ICONS = {
+    payments: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM18 18h3v3M14 21h3M21 14v1"/>',
     dashboard: '<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',
     orders: '<path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18M16 10a4 4 0 0 1-8 0"/>',
     products: '<path d="M21 8 12 3 3 8v8l9 5 9-5Z"/><path d="m3 8 9 5 9-5M12 13v8"/>',
@@ -135,7 +136,7 @@
   function commit(msg, action) {
     if (!JBData.save(db)) {
       db = JBData.load();
-      toast("Couldn't save — the browser's storage is full. Remove some uploaded images and try again.", "error");
+      toast("Couldn't save. The browser's storage is full. Remove some uploaded images and try again.", "error");
       return false;
     }
     refreshChrome();
@@ -210,7 +211,7 @@
       <table><thead><tr><th>Item</th><th>Qty</th><th>Price</th><th>Amount</th></tr></thead><tbody>
       ${o.items.map((l) => `<tr><td>${esc(l.name)}${l.size ? ` · Size ${esc(l.size)}` : ""}</td><td>${l.qty}</td><td>${inr(l.price)}</td><td>${inr(l.price * l.qty)}</td></tr>`).join("")}</tbody></table>
       <div class="tot"><div><span>Subtotal</span><span>${inr(o.subtotal)}</span></div>${o.discount ? `<div><span>Coupon ${esc(o.coupon)}</span><span>−${inr(o.discount)}</span></div>` : ""}<div><span>Delivery</span><span>${o.shipping ? inr(o.shipping) : "Free"}</span></div><div class="g"><span>Total</span><span>${inr(o.total)}</span></div></div>
-      <footer>JB Sports — The Fitness &amp; Sports Store · Thank you for shopping with us!</footer>
+      <footer>JB Sports · The Fitness &amp; Sports Store · Thank you for shopping with us!</footer>
       <script>window.onload=()=>setTimeout(()=>print(),300)<\/script></body></html>`);
     w.document.close();
   }
@@ -302,7 +303,12 @@
   const statusPill = (s) => `<span class="status status--${s}"><i class="dot"></i>${s === "pending" ? "awaiting payment" : s}</span>`;
 
   /* ---------- Views ---------- */
-  const ui = { orders: { status: "all", q: "", sel: new Set() }, products: { q: "", sport: "all", status: "all", view: "table" }, customers: { q: "" } };
+  // how an order was paid: from the checkout's own record (payType), or read from the method label on older orders
+  const payType = (o) => o.payType || (/cash on delivery|\bcod\b/i.test(o.method || "") ? "cod" : /upi/i.test(o.method || "") ? "upi" : /net ?banking/i.test(o.method || "") ? "netbanking" : /visa|master|rupay|amex|card|••••/i.test(o.method || "") ? "card" : "other");
+  // the store takes UPI (checked by hand) and cash on delivery; cards and net banking arrive with a payment gateway
+  const PAY_TYPES = [["all", "All payments"], ["cod", "Cash on delivery"], ["upi", "UPI"]];
+  const payMatch = (o, f) => f === "all" || (f === "paid" ? ["upi", "card", "netbanking"].includes(payType(o)) : payType(o) === f);
+  const ui = { orders: { status: "all", pay: "all", q: "", sel: new Set() }, products: { q: "", sport: "all", status: "all", view: "table" }, customers: { q: "" } };
 
   const VIEWS = {
     dashboard: {
@@ -454,7 +460,8 @@
         ${checks ? `<button class="pay-strip" data-act="orders-filter" data-s="pending">${icon("rupee")}<span><b>${checks} UPI payment${checks === 1 ? "" : "s"} to check</b>Find the amount and reference number in your bank or UPI app, then confirm each order</span><span class="pay-strip__go">Check now ${icon("arrow")}</span></button>` : ""}
         ${schemeStrip()}
         <div class="tabs" id="orderTabs">${["all", "pending", ...STATUSES, "cancelled"].map((s) => `<button data-status="${s}" class="${ui.orders.status === s ? "is-on" : ""}">${s === "all" ? "All" : s === "pending" ? "Awaiting payment" : s[0].toUpperCase() + s.slice(1)} <small>${counts[s]}</small></button>`).join("")}</div>
-        <div class="toolbar"><label class="search">${icon("search")}<input id="orderSearch" placeholder="Search order ID, customer, city…" value="${esc(ui.orders.q)}"></label></div>
+        <div class="toolbar"><label class="search">${icon("search")}<input id="orderSearch" placeholder="Search order ID, customer, city…" value="${esc(ui.orders.q)}"></label>
+          <div class="seg seg--sm paytypes" id="payTabs" role="group" aria-label="Filter by payment type">${PAY_TYPES.map(([k, l]) => `<button data-pay="${k}" class="${ui.orders.pay === k ? "is-on" : ""}">${l} <small>${db.orders.filter((o) => payMatch(o, k)).length}</small></button>`).join("")}</div></div>
         <div class="bulk" id="bulkBar" hidden></div>
         <div class="card"><div class="table-wrap"><table>
           <thead><tr><th class="no-open" style="width:44px"><input type="checkbox" class="sel" id="selAll" aria-label="Select all"></th><th>Order</th><th>Customer</th><th>Items</th><th>Payment</th><th>Status</th><th style="text-align:right">Total</th></tr></thead>
@@ -463,16 +470,19 @@
       mount(v) {
         const paint = () => {
           const q = ui.orders.q.toLowerCase();
-          const rows = db.orders.filter((o) => (ui.orders.status === "all" || o.status === ui.orders.status) &&
+          const rows = db.orders.filter((o) => (ui.orders.status === "all" || o.status === ui.orders.status) && payMatch(o, ui.orders.pay) &&
             (!q || [o.id, o.customer.name, o.customer.email, o.customer.city].join(" ").toLowerCase().includes(q))).slice(0, 200);
           $("#orderRows", v).innerHTML = rows.map((o, i) => `<tr class="is-click" style="--r-i:${Math.min(i, 20)}" data-act="open-order" data-id="${o.id}">
             <td class="no-open"><input type="checkbox" class="sel" data-sel="${o.id}" ${ui.orders.sel.has(o.id) ? "checked" : ""} aria-label="Select order ${o.id}"></td>
             <td><b class="mono">#${o.id}</b><small>${fmtDate(o.date)} · ${fmtTime(o.date)}${o.demo ? " · demo" : ""}</small></td>
             <td><b>${esc(o.customer.name)}</b><small>${esc(o.customer.city)}, ${esc(o.customer.state)}</small></td>
             <td>${o.items.reduce((a, l) => a + l.qty, 0)} item${o.items.reduce((a, l) => a + l.qty, 0) === 1 ? "" : "s"}<small>${esc(o.items[0]?.name || "")}${o.items.length > 1 ? ` +${o.items.length - 1}` : ""}</small></td>
-            <td><small style="color:var(--ink-2)">${esc(o.method)}</small>${o.status === "pending" ? (o.paymentStatus === "submitted" ? `<span class="chip chip--orange">Ref ${esc(o.utr)}: check</span>` : `<small>Not paid yet</small>`) : ""}</td>
+            <td>${payType(o) === "cod" ? `<span class="paybadge paybadge--cod"><i></i>Cash on delivery</span>`
+              : o.status === "pending" ? `<small style="color:var(--ink-2)">${esc(o.method)}</small>${o.paymentStatus === "submitted" ? `<span class="chip chip--orange">Ref ${esc(o.utr)}: check</span>` : `<small>Not paid yet</small>`}`
+              : o.paymentStatus === "paid" ? `<span class="paybadge paybadge--paid"><i></i>Paid</span><small style="color:var(--ink-2)">${esc(o.method)}</small>`
+              : `<small style="color:var(--ink-2)">${esc(o.method)}</small>`}</td>
             <td>${statusPill(o.status)}</td><td style="text-align:right"><b class="mono">${inr(o.total)}</b></td></tr>`).join("")
-            || `<tr><td colspan="7"><div class="empty"><div class="empty__icon">${icon("orders")}</div><b>No orders match</b><span>Try another status or search.</span></div></td></tr>`;
+            || `<tr><td colspan="7"><div class="empty"><div class="empty__icon">${icon("orders")}</div><b>No orders match</b><span>Try another status, payment type or search.</span></div></td></tr>`;
         };
         // select several orders and move them along together
         const bulk = () => {
@@ -498,6 +508,12 @@
         $("#orderTabs", v).addEventListener("click", (e) => {
           const b = e.target.closest("button"); if (!b) return;
           ui.orders.status = b.dataset.status;
+          $$("button", e.currentTarget).forEach((x) => x.classList.toggle("is-on", x === b));
+          paint();
+        });
+        $("#payTabs", v).addEventListener("click", (e) => {
+          const b = e.target.closest("button"); if (!b) return;
+          ui.orders.pay = b.dataset.pay;
           $$("button", e.currentTarget).forEach((x) => x.classList.toggle("is-on", x === b));
           paint();
         });
@@ -594,11 +610,11 @@
         return `
         <div class="page-head"><div><h2>Homepage sections</h2><p>Create product rows and promo banners, drag to reorder, and switch built-in sections on or off</p></div>
           <div class="page-head__actions"><button class="btn btn--ghost" data-act="open-preview">${icon("eye")}Preview</button><button class="btn btn--primary" data-act="new-section">${icon("plus")}Create section</button></div></div>
-        <div class="card" style="margin-bottom:18px"><div class="card__head"><div><h3>Your sections</h3><small>Shown after New Arrivals, in this order — drag the handle to reorder</small></div></div>
-          <div class="dlist" id="secList">${S.length ? S.map(sectionRow).join("") : `<div class="empty"><div class="empty__icon">${icon("sections")}</div><b>No custom sections yet</b><span>Add a product row (e.g. "Monsoon football deals") or a promo banner.</span><button class="btn btn--primary" data-act="new-section">${icon("plus")}Create section</button></div>`}</div>
-        </div>
-        <div class="card"><div class="card__head"><div><h3>Page layout</h3><small>Every block on the homepage, top to bottom. Move them with the arrows, switch any off. Edit their words and photos in <a href="#/content" class="link">Page content</a>.</small></div></div>
+        <div class="card" style="margin-bottom:18px"><div class="card__head"><div><h3>Your homepage, top to bottom</h3><small>Each block shows what's on the website now. <b>Edit</b> changes its words and photos · the arrows move it · the switch hides or shows it. Nothing goes live until you press Publish.</small></div></div>
           <div class="dlist layout" id="layoutList">${layoutRows()}</div>
+        </div>
+        <div class="card"><div class="card__head"><div><h3>Your sections</h3><small>Product rows and promo banners you created. Drag the handle to reorder them</small></div></div>
+          <div class="dlist" id="secList">${S.length ? S.map(sectionRow).join("") : `<div class="empty"><div class="empty__icon">${icon("sections")}</div><b>No custom sections yet</b><span>Add a product row (e.g. "Monsoon football deals") or a promo banner.</span><button class="btn btn--primary" data-act="new-section">${icon("plus")}Create section</button></div>`}</div>
         </div>`;
       },
       mount(v) { enableDrag($("#secList", v)); },
@@ -680,21 +696,23 @@
         return `<div class="page-head"><div><h2>Page content</h2><p>Every word and photo on the homepage. Changes save to your draft as you type; Publish to go live.</p></div>
           <div class="page-head__actions"><span class="saved" id="savedFlag">${icon("check")}Saved to draft</span><button class="btn btn--ghost" data-act="open-preview">${icon("eye")}Preview</button><a class="btn btn--ghost" href="#/sections">${icon("sections")}Page layout</a></div></div>
         <nav class="jump" aria-label="Jump to">${JUMP.map(([k, l]) => `<a href="#c-${k}" data-jump="c-${k}">${l}</a>`).join("")}</nav>
-        <datalist id="linkList">${[["#new", "New arrivals"], ["#drop", "Price drop"], ["#trending", "Trending"], ["#sports", "All sports"], ["#passion", "Pick your game"], ...d.categories.map((c) => [`#/sport/${c.slug}`, c.name])].map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join("")}</datalist>
+        <datalist id="linkList">${[["#new", "New arrivals"], ["#drop", "Price drop"], ["#trending", "Trending"], ["#passion", "Pick your game"], ...d.categories.map((c) => [`#/sport/${c.slug}`, c.name])].map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join("")}</datalist>
         <div class="content-grid">
           ${CARD("hero", "Hero", "The first screen visitors see", `<div class="grid-2 grid-2--tight"><div class="form-grid">
               ${F("hero.eyebrow", "Small label", { wide: true })}${F("hero.line1", "Headline line 1", { max: 24 })}${F("hero.line2", "Headline line 2 <em>(accent)</em>", { max: 24 })}
               ${F("hero.sub", "Supporting text", { wide: true, area: true })}${F("home.heroCta", "Main button", { max: 24 })}${F("home.heroLink", "Second link", { max: 28 })}
-              ${IMG("home.heroImg", "Featured photo")}${F("home.heroCaptionLabel", "Photo label", { max: 20 })}${F("home.heroCaption", "Photo caption <em>(new line = line break)</em>", { area: true, max: 60 })}
+              ${F("home.heroCaptionLabel", "Photo label", { max: 20 })}${F("home.heroCaption", "Photo caption <em>(new line = line break)</em>", { area: true, max: 60 })}
+              <p class="ed-split wide">${icon("image")}Photo</p>${IMG("home.heroImg", "Featured photo")}
             </div><div><div class="mini-hero" id="heroPreview"></div></div></div>`)}
           ${CARD("statement", "Brand statement", "Lights up word by word as visitors scroll", F("statement", "", { area: true, rows: 3, max: 220, wide: true }))}
           ${CARD("marquee", "Speed marquee", "Giant moving words, separated by commas", `<div class="form-grid">${F("home.marquee1", "Top row (solid)", { wide: true })}${F("home.marquee2", "Bottom row (outline)", { wide: true })}</div>`)}
-          ${CARD("headings", "Section headings", "Titles above each homepage block", `<div class="form-grid">${F("home.newTitle", "New arrivals")}${F("home.dropTitle", "Weekly price drop")}${F("home.trendingEyebrow", "Trending label")}${F("home.trendingTitle", "Trending title")}${F("home.sportsTitle", "All sports")}${F("home.passionEyebrow", "Pick-your-game label")}${F("home.passionTitle", "Pick-your-game title", { wide: true })}</div>`)}
+          ${CARD("headings", "Section headings", "Titles above each homepage block", `<div class="form-grid">${F("home.newTitle", "New arrivals")}${F("home.dropTitle", "Weekly price drop")}${F("home.trendingEyebrow", "Trending label")}${F("home.trendingTitle", "Trending title")}${F("home.passionEyebrow", "Pick-your-game label")}${F("home.passionTitle", "Pick-your-game title", { wide: true })}</div>`)}
           ${CARD("panels", "Pick your game", "Full-screen sport panels that stack as you scroll", `<div class="panels-ed">${H.panels.map((p, i) => `<div class="panel-ed" style="--c1:${esc(p.c1)};--c2:${esc(p.c2)}">
               <div class="panel-ed__head"><b>${String(i + 1).padStart(2, "0")}</b><span class="panel-ed__swatch"></span>
-                <label class="color" title="Panel colour"><input type="color" data-k="home.panels.${i}.c1" value="${esc(p.c1)}"></label><label class="color" title="Panel shade"><input type="color" data-k="home.panels.${i}.c2" value="${esc(p.c2)}"></label>
                 ${H.panels.length > 1 ? `<button type="button" class="icon-btn icon-btn--sm icon-btn--danger" data-panel-del="${i}" aria-label="Remove panel">${icon("trash")}</button>` : ""}</div>
-              <div class="form-grid">${F(`home.panels.${i}.title`, "Title", { max: 20 })}${F(`home.panels.${i}.cta`, "Link text", { max: 28 })}${F(`home.panels.${i}.text`, "Text", { wide: true, area: true, max: 140 })}${F(`home.panels.${i}.link`, "Link goes to", { wide: true, list: "linkList" })}${IMG(`home.panels.${i}.img`)}</div></div>`).join("")}
+              <div class="form-grid">${F(`home.panels.${i}.title`, "Title", { max: 20 })}${F(`home.panels.${i}.cta`, "Link text", { max: 28 })}${F(`home.panels.${i}.text`, "Text", { wide: true, area: true, max: 140 })}${F(`home.panels.${i}.link`, "Link goes to", { wide: true, list: "linkList" })}
+                <p class="ed-split wide">${icon("image")}Photo &amp; colours</p>${IMG(`home.panels.${i}.img`)}
+                <div class="field wide"><span>Panel colours</span><div class="ed-colors"><label class="color" title="Panel colour"><input type="color" data-k="home.panels.${i}.c1" value="${esc(p.c1)}"></label><small>Colour</small><label class="color" title="Panel shade"><input type="color" data-k="home.panels.${i}.c2" value="${esc(p.c2)}"></label><small>Shade</small></div></div></div></div>`).join("")}
             ${H.panels.length < 6 ? `<button type="button" class="addtile" id="panelAdd">${icon("plus")}<b>Add a panel</b><small>Up to 6</small></button>` : ""}</div>`)}
           ${CARD("stats", "Stats", "Numbers that count up", `<div class="rows-ed">${H.stats.map((s, i) => `<div class="form-grid form-grid--3">${F(`home.stats.${i}.value`, "Number", { max: 8 })}${F(`home.stats.${i}.suffix`, "After", { max: 3, ph: "+" })}${F(`home.stats.${i}.label`, "Label", { max: 30 })}</div>`).join("")}</div>`)}
           ${CARD("trust", "Trust strip", "Four reasons to buy from you", `<div class="rows-ed">${H.trust.map((s, i) => `<div class="form-grid">${F(`home.trust.${i}.title`, "Title", { max: 24 })}${F(`home.trust.${i}.text`, "Detail", { max: 40 })}</div>`).join("")}</div>`)}
@@ -706,9 +724,12 @@
             ${F("whatsapp.number", "WhatsApp number <em>(with country code)</em>", { ph: "919876543210", type: "tel" })}
             <div class="field"><span>Test it</span><a class="btn btn--ghost" id="waTest" target="_blank" rel="noopener">${icon("arrow")}Open chat</a></div>
             ${F("whatsapp.message", "Greeting typed for the visitor", { wide: true, area: true, max: 200 })}</div>`)}
+          
         </div>`;
       },
       mount(v) {
+        // arriving from a homepage block's Edit button: scroll to that block's editor and flash it
+        if (pendingJump) { const el = document.getElementById(pendingJump); pendingJump = ""; if (el) setTimeout(() => { el.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" }); el.classList.add("is-flash"); setTimeout(() => el.classList.remove("is-flash"), 2200); }, 120); }
         const flag = $("#savedFlag", v);
         const saved = () => { flag.classList.add("is-on"); clearTimeout(flag._t); flag._t = setTimeout(() => flag.classList.remove("is-on"), 1400); };
         const save = debounce(() => { if (commit()) saved(); }, 450);
@@ -723,6 +744,10 @@
         };
         v.addEventListener("input", (e) => { const k = e.target.dataset.k; if (k) set(k, e.target.value); });
         v.addEventListener("change", async (e) => {
+          if (e.target.hasAttribute("data-qr") && e.target.files[0]) {   // the payment scanner: kept sharp (PNG) so phones can read it
+            try { set("payments.qrImg", await qrImage(e.target.files[0])); commit("Payment scanner saved to draft. Publish to show it on the website") && rerender(); } catch (err) { toast(err.message, "error"); }
+            return;
+          }
           const k = e.target.dataset.upload; if (!k || !e.target.files[0]) return;
           try {
             const src = await compressImage(e.target.files[0], 1200);
@@ -734,6 +759,7 @@
         $("#waOn", v).onclick = (e) => { const w = draft().whatsapp; w.enabled = w.enabled === false; e.currentTarget.setAttribute("aria-checked", w.enabled); save(); };
         $("#panelAdd", v)?.addEventListener("click", () => { homeD().panels.push({ title: "NEW SPORT", text: "Describe this range in a line.", cta: "Shop now", link: "#sports", img: LIB[0], c1: "#0d2c52", c2: "#061528" }); commit("Panel added to draft", previewAction) && rerender(); });
         v.addEventListener("click", (e) => {
+          if (e.target.closest("#scanDel")) { set("payments.qrImg", ""); commit("Payment scanner removed from draft") && rerender(); return; }
           const del = e.target.closest("[data-panel-del]"); if (del) { homeD().panels.splice(+del.dataset.panelDel, 1); commit("Panel removed from draft") && rerender(); return; }
           const j = e.target.closest("[data-jump]"); if (j) { e.preventDefault(); document.getElementById(j.dataset.jump)?.scrollIntoView({ behavior: "smooth", block: "start" }); }
         });
@@ -816,7 +842,7 @@
     ["Overview"], ["dashboard", "Dashboard"], ["orders", "Orders"],
     ["Catalogue"], ["products", "Products"], ["categories", "Categories"],
     ["Marketing"], ["schemes", "Offer schemes"],
-    ["Storefront"], ["sections", "Homepage"], ["content", "Page content"], ["coupons", "Coupons"],
+    ["Storefront"], ["sections", "Homepage"], ["coupons", "Coupons"],   // "Page content" opens from each homepage block's Edit button
     ["People"], ["customers", "Customers"], ["System"], ["settings", "Settings"],
   ];
 
@@ -1026,17 +1052,53 @@
     };
   }
 
+  // a homepage block's Edit button: which editor it opens, and a mini preview built from the block's real words and photos
+  let pendingJump = "";
+  const EDIT_AT = { hero: "c-hero", marquee: "c-marquee", statement: "c-statement", passion: "c-panels", stats: "c-stats", trust: "c-trust", newsletter: "c-news", bigcta: "c-cta",
+    newArrivals: "c-headings", trending: "c-headings", drop: "c-headings" };
+  const EDIT_NOTE = { newArrivals: "Title here · products in Products", trending: "Title here · products in Products", drop: "Title here · prices in Products", collections: "Photos and names in Categories", sports: "Photos and names in Categories" };
+  function blockPreview(k) {
+    const d = draft(), H = homeD(), P = (d.products || []).filter((p) => p.status !== "draft"), inList = (l) => P.filter((p) => (p.lists || []).includes(l));
+    const imgs = (arr, n) => arr.slice(0, n).map((p) => `<img src="${esc(productImg(p))}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">`).join("");
+    const cats = (d.categories || []).filter((c) => c.img);
+    switch (k) {
+      case "hero": return `<div class="mini mini--hero"><img src="${esc(H.heroImg || "")}" alt="" onerror="this.remove()"><span><small>${esc(d.hero.eyebrow)}</small><b>${esc(d.hero.line1)}</b><b class="o">${esc(d.hero.line2)}</b></span></div>`;
+      case "marquee": return `<div class="mini mini--dark mini--marq"><b>${esc((H.marquee1 || "").split(",").slice(0, 3).join(" ✦ "))}</b><b class="ol">${esc((H.marquee2 || "").split(",").slice(0, 3).join(" ✦ "))}</b></div>`;
+      case "newArrivals": return `<div class="mini mini--grid"><small>${esc(H.newTitle || "New arrivals")}</small><div>${imgs(P, 4)}</div></div>`;
+      case "statement": return `<div class="mini mini--dark mini--text"><p>${esc((d.statement || "").slice(0, 90))}…</p></div>`;
+      case "passion": return `<div class="mini mini--panels">${(H.panels || []).slice(0, 3).map((p) => `<span style="--c1:${esc(p.c1)}"><img src="${esc(p.img)}" alt="" onerror="this.remove()"><b>${esc(p.title)}</b></span>`).join("")}</div>`;
+      case "trending": return `<div class="mini mini--dark mini--row"><small>${esc(H.trendingTitle || "Trending")}</small><div>${imgs(inList("trending").length ? inList("trending") : P, 4)}</div></div>`;
+      case "drop": return `<div class="mini mini--row"><small>${esc(H.dropTitle || "Price drop")}</small><div>${imgs(P.filter((p) => p.price < p.mrp), 4)}</div></div>`;
+      case "collections": case "sports": return `<div class="mini mini--panels">${cats.slice(0, 3).map((c) => `<span><img src="${esc(c.img)}" alt="" onerror="this.remove()"><b>${esc(c.name)}</b></span>`).join("")}</div>`;
+      case "stats": return `<div class="mini mini--stats">${(H.stats || []).slice(0, 3).map((s) => `<span><b>${esc(s.value)}${esc(s.suffix || "")}</b><small>${esc(s.label)}</small></span>`).join("")}</div>`;
+      case "trust": return `<div class="mini mini--trust">${(H.trust || []).slice(0, 4).map((t) => `<span>✓ ${esc(t.title)}</span>`).join("")}</div>`;
+      case "newsletter": return `<div class="mini mini--blue mini--text"><b>${esc(H.newsTitle || "")}</b><i>your@email.com</i></div>`;
+      case "bigcta": return `<div class="mini mini--dark mini--cta"><small>${esc(H.ctaEyebrow || "")}</small><b>${esc(H.ctaLine1 || "")} <span>${esc(H.ctaLine2 || "")}</span></b></div>`;
+      case "custom": { const s = d.sections[0]; return s ? `<div class="mini mini--hero"><img src="${esc(s.img || "")}" alt="" onerror="this.remove()"><span><small>${esc(s.eyebrow || "")}</small><b>${esc(s.title || "")}</b></span></div>` : `<div class="mini mini--empty">No sections yet</div>`; }
+      default: return `<div class="mini mini--empty"></div>`;
+    }
+  }
+  const blockSays = (k) => { const d = draft(), H = homeD();
+    return ({ hero: `${d.hero.line1} ${d.hero.line2} · “${d.hero.sub}”`, marquee: H.marquee1, statement: d.statement, passion: (H.panels || []).map((p) => p.title).join(" · "),
+      newArrivals: H.newTitle, trending: H.trendingTitle, drop: H.dropTitle, stats: (H.stats || []).map((s) => `${s.value}${s.suffix || ""} ${s.label}`).join(" · "),
+      trust: (H.trust || []).map((t) => t.title).join(" · "), newsletter: H.newsTitle, bigcta: `${H.ctaLine1} ${H.ctaLine2}`, custom: d.sections.map((s) => s.title).join(" · ") })[k] || ""; };
+
   // homepage blocks in order: the hero is always first and the closing call to action always last
   function layoutRows() {
     const H = homeD(), meta = Object.fromEntries(BUILTINS.map(([k, l, dsc]) => [k, [l, dsc]]));
-    const keys = ["hero", ...H.order.filter((k) => meta[k]), "bigcta"];
+    const keys = ["hero", ...H.order.filter((k) => meta[k] && k !== "sports"), "bigcta"];
     return keys.map((k, i) => {
       const [label, desc] = k === "hero" ? ["Hero", "Headline, buttons and featured photo"] : meta[k];
       const fixed = k === "hero" || k === "bigcta", on = k === "hero" || k === "custom" || draft().builtins[k] !== false;
-      return `<div class="drow layout__row${on ? "" : " is-off"}" data-id="${k}" style="--r-i:${i}">
+      const editBtn = EDIT_AT[k] ? `<a class="btn btn--sm btn--primary" href="#/content" data-act="edit-block" data-jump="${EDIT_AT[k]}">${icon("edit")}Edit</a>`
+        : k === "custom" ? `<button class="btn btn--sm btn--primary" type="button" data-act="edit-custom">${icon("edit")}Edit</button>`
+        : `<a class="btn btn--sm btn--ghost" href="#/categories">${icon("edit")}Edit</a>`;
+      return `<div class="drow layout__row layout__row--card${on ? "" : " is-off"}" data-id="${k}" style="--r-i:${i}">
         <span class="layout__n">${String(i + 1).padStart(2, "0")}</span>
-        <div class="drow__main"><b>${label}</b><small>${desc}${k === "custom" ? ` · ${draft().sections.length} section${draft().sections.length === 1 ? "" : "s"}` : ""}</small></div>
-        <div class="drow__actions">
+        ${blockPreview(k)}
+        <div class="drow__main"><b>${label}${on ? "" : ` <span class="chip">Hidden</span>`}</b><small>${desc}${k === "custom" ? ` · ${draft().sections.length} section${draft().sections.length === 1 ? "" : "s"}` : ""}</small>
+          ${blockSays(k) ? `<p class="layout__says">${esc(String(blockSays(k)).slice(0, 120))}</p>` : ""}${EDIT_NOTE[k] ? `<small class="layout__note">${EDIT_NOTE[k]}</small>` : ""}</div>
+        <div class="drow__actions">${editBtn}
           ${fixed ? `<span class="layout__fixed">${k === "hero" ? "Always first" : "Always last"}</span>` : `<button class="icon-btn icon-btn--sm" data-act="move-block" data-key="${k}" data-d="-1" aria-label="Move up" ${i <= 1 ? "disabled" : ""}>${icon("up")}</button><button class="icon-btn icon-btn--sm" data-act="move-block" data-key="${k}" data-d="1" aria-label="Move down" ${i >= keys.length - 2 ? "disabled" : ""}>${icon("down")}</button>`}
           ${k === "hero" || k === "custom" ? `<span style="width:46px"></span>` : `<button class="switch-btn" role="switch" aria-checked="${on}" data-act="toggle-builtin" data-key="${k}" aria-label="Show ${label}"><span class="switch"><i></i></span></button>`}
         </div></div>`;
@@ -1094,6 +1156,20 @@
       <input type="hidden" name="img" value="${esc(current)}"></div>
       <div class="lib" id="lib" hidden>${LIB.map((src) => `<button type="button" data-src="${src}" class="${src === current ? "is-on" : ""}"><img src="${src}" alt="" loading="lazy"></button>`).join("")}</div>`;
   }
+  // payment scanner: lossless PNG, at most 900px, smoothing off so the QR squares stay crisp
+  function qrImage(file) {
+    return new Promise((resolve, reject) => {
+      if (!file.type.startsWith("image/")) return reject(new Error("Please choose an image of your QR code"));
+      const fr = new FileReader();
+      fr.onload = () => { const img = new Image();
+        img.onload = () => { const s = Math.min(1, 900 / Math.max(img.width, img.height)), c = document.createElement("canvas");
+          c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
+          const ctx = c.getContext("2d"); ctx.imageSmoothingEnabled = s < 1; ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, c.height); ctx.drawImage(img, 0, 0, c.width, c.height);
+          resolve(c.toDataURL("image/png")); };
+        img.onerror = () => reject(new Error("That image couldn't be read")); img.src = fr.result; };
+      fr.readAsDataURL(file);
+    });
+  }
   function compressImage(file, max = 900) {
     return new Promise((resolve, reject) => {
       if (!file.type.startsWith("image/")) return reject(new Error("Please choose an image file"));
@@ -1122,7 +1198,7 @@
       $$("#lib button").forEach((b) => b.classList.toggle("is-on", b.dataset.src === src));
       onChange?.();
     };
-    const fromFile = async (file) => { try { set(await compressImage(file)); toast("Image added — compressed for the web"); } catch (err) { toast(err.message, "error"); } };
+    const fromFile = async (file) => { try { set(await compressImage(file)); toast("Image added and compressed for the web"); } catch (err) { toast(err.message, "error"); } };
     $("#fileIn").onchange = (e) => e.target.files[0] && fromFile(e.target.files[0]);
     $("#libBtn").onclick = () => { $("#lib").hidden = !$("#lib").hidden; };
     $("#lib").onclick = (e) => { const b = e.target.closest("button"); if (b) set(b.dataset.src); };
@@ -1159,7 +1235,7 @@
             <label class="field"><span>Sport</span><select name="sport">${cats.map((c) => `<option value="${c.slug}" ${p?.sport === c.slug ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label>
             <label class="field"><span>Sizes</span><select name="type">${TYPES.map(([v, l]) => `<option value="${v}" ${type === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
           </div>
-          <label class="field"><span>Description <em>(optional)</em></span><textarea name="description" rows="3" maxlength="400" placeholder="What makes it great — shown on the product page">${esc(p?.description || "")}</textarea></label>
+          <label class="field"><span>Description <em>(optional)</em></span><textarea name="description" rows="3" maxlength="400" placeholder="What makes it great (shown on the product page)">${esc(p?.description || "")}</textarea></label>
         </div>
         <div class="form-section"><h3>Price & stock</h3>
           <div class="form-grid">
@@ -1175,7 +1251,7 @@
           <label class="check"><input type="checkbox" name="active" ${p?.status === "hidden" ? "" : "checked"}>Visible on the website</label>
         </div>
       </form>
-      <div class="live"><small><i></i>Live card preview</small><div id="pPreview"></div><small style="text-transform:none;letter-spacing:0;font-weight:500">Saves to your draft — use Preview to see it on the site, then Publish.</small></div></div>`,
+      <div class="live"><small><i></i>Live card preview</small><div id="pPreview"></div><small style="text-transform:none;letter-spacing:0;font-weight:500">Saves to your draft. Use Preview to see it on the site, then Publish.</small></div></div>`,
       foot: `<button class="btn btn--ghost" data-act="close-drawer">Cancel</button><button class="btn btn--primary" id="pSave">${icon("check")}${p ? "Save changes" : "Add product"}</button>`,
     });
     const form = $("#pForm");
@@ -1266,7 +1342,7 @@
       const data = { name, blurb: f.blurb.value.trim(), art: f.art.value, img: f.img.value };
       if (c) Object.assign(c, data); else draft().categories.push({ slug: s, visible: true, ...data });
       JBData.log(db, `${c ? "Edited" : "Added"} category “${name}”`);
-      if (commit(c ? "Category updated in draft" : `Category added — its page is #/sport/${s}`, previewAction)) { closeDrawer(); rerender(); }
+      if (commit(c ? "Category updated in draft" : `Category added. Its page is #/sport/${s}`, previewAction)) { closeDrawer(); rerender(); }
     };
   }
 
@@ -1336,14 +1412,26 @@
       if (st.type === "products" && st.source === "pick" && !st.productIds.length) return toast("Pick at least one product", "error");
       if (s) Object.assign(s, st); else draft().sections.push({ ...st, id: JBData.uid("sec") });
       JBData.log(db, `${s ? "Edited" : "Created"} section “${st.title}”`);
-      if (commit(s ? "Section updated in draft" : "Section created — it appears after New Arrivals", previewAction)) { closeDrawer(); rerender(); }
+      if (commit(s ? "Section updated in draft" : "Section created. It appears after New Arrivals", previewAction)) { closeDrawer(); rerender(); }
     };
   }
 
   /* ---------- Order & customer details ---------- */
+  // when each status was reached (the customer's Track order page shows these dates)
+  const stamp = (o, s) => { o.history = { ...(o.history || { placed: o.date }), [s]: new Date().toISOString() }; };
+  let openOrderId = "";
+  // courier / AWB / tracking link typed in the order drawer save straight to the order
+  document.addEventListener("change", (e) => {
+    const i = e.target.closest && e.target.closest("[data-ship]"); if (!i) return;
+    const o = db.orders.find((x) => x.id === openOrderId); if (!o) return;
+    o[i.dataset.ship] = i.value.trim();
+    if (i.dataset.ship === "awb" && o.awb && !o.courier) o.courier = "Courier";
+    commit("Shipping details saved. The customer can see them");
+  });
   function openOrder(id) {
     const o = db.orders.find((x) => x.id === id);
     if (!o) return;
+    openOrderId = id;
     const idx = STATUSES.indexOf(o.status), pending = o.status === "pending";
     const next = !pending && o.status !== "cancelled" && idx < STATUSES.length - 1 ? STATUSES[idx + 1] : null;
     const c = o.customer;
@@ -1360,6 +1448,7 @@
           ${o.status === "cancelled" || pending ? "" : `<div class="flow">${STATUSES.map((s, i) => `<span class="${i <= idx ? "is-done" : ""}">${s[0].toUpperCase() + s.slice(1)}</span>`).join("")}</div>`}</div>
         <div class="form-section"><h3>Items</h3><div class="order-items">${o.items.map((l) => { const p = productById(l.id); return `<div class="order-item">${thumb(p ? productImg(p) : "", l.name)}<div><b>${esc(l.name)}</b><small class="muted" style="display:block">${l.size ? `Size ${esc(l.size)} · ` : ""}Qty ${l.qty} × ${inr(l.price)}</small></div><b class="mono">${inr(l.price * l.qty)}</b></div>`; }).join("")}</div></div>
         <div class="form-section"><h3>Payment</h3><dl class="kv"><dt>Subtotal</dt><dd class="mono">${inr(o.subtotal)}</dd>${o.discount ? `<dt>Coupon ${esc(o.coupon)}</dt><dd class="mono" style="color:var(--ok)">−${inr(o.discount)}</dd>` : ""}<dt>Delivery${o.speed === "express" ? " (express)" : ""}</dt><dd class="mono">${o.shipping ? inr(o.shipping) : "Free"}</dd><dt class="total">Total</dt><dd class="total mono">${inr(o.total)}</dd><dt>Method</dt><dd>${esc(o.method)}</dd></dl></div>
+        <div class="form-section"><h3>Shipping &amp; tracking</h3><p class="muted small" style="margin:-4px 0 10px">The customer sees these on their Track order page.</p><div class="form-grid"><label class="field"><span>Courier</span><input data-ship="courier" list="courierList" value="${esc(o.courier || "")}" placeholder="e.g. Delhivery"></label><label class="field"><span>Tracking / AWB number</span><input data-ship="awb" value="${esc(o.awb || "")}" placeholder="e.g. 1234567890"></label><label class="field wide"><span>Tracking link <em>(optional)</em></span><input data-ship="trackUrl" type="url" value="${esc(o.trackUrl || "")}" placeholder="https://…"></label></div><datalist id="courierList"><option>Delhivery</option><option>Blue Dart</option><option>DTDC</option><option>Ekart</option><option>India Post</option><option>Xpressbees</option><option>Shadowfax</option><option>Store delivery</option></datalist></div>
         ${upiBox}
         <div class="form-section"><h3>Customer</h3><dl class="kv"><dt>Name</dt><dd>${esc(c.name)}</dd><dt>Email</dt><dd>${esc(c.email)}</dd><dt>Phone</dt><dd>${esc(c.phone || "—")}</dd><dt>Address</dt><dd>${[c.line1, c.line2, c.city, c.state, c.pin].filter(Boolean).map(esc).join(", ")}</dd></dl></div>`,
       foot: pending
@@ -1393,7 +1482,7 @@
       $("#pageTitle").textContent = VIEWS[id].title;
       $("#crumb").textContent = `JB Sports · ${VIEWS[id].crumb}`;
       document.title = `${VIEWS[id].title} · JB Sports Admin`;
-      buildNav();
+      refreshChrome();   // also rebuilds the nav; re-checks whether the top "unpublished changes" panel belongs on this page
       view.classList.remove("view-out", "view-in");
       view.innerHTML = VIEWS[id].render();
       [...view.children].forEach((c, i) => c.style.setProperty("--i", i));
@@ -1436,6 +1525,9 @@
     if (JSON.stringify(d.hero) !== JSON.stringify(l.hero)) out.push("Edited hero text");
     if (d.statement !== l.statement) out.push("Edited brand statement");
     if (JSON.stringify(d.builtins) !== JSON.stringify(l.builtins)) out.push("Changed built-in sections");
+    const dp = d.payments || {}, lp = l.payments || {};
+    if ((dp.qrImg || "") !== (lp.qrImg || "")) out.push(dp.qrImg ? (lp.qrImg ? "Replaced payment scanner" : "Added payment scanner") : "Removed payment scanner");
+    if ((dp.upiId || "") !== (lp.upiId || "") || (dp.payee || "JB Sports") !== (lp.payee || "JB Sports")) out.push("Changed UPI details");
     return out;
   }
   function refreshChrome() {
@@ -1447,11 +1539,14 @@
       btn.innerHTML = changes.length ? `${icon("publish")}<span class="publish__label">Publish ${changes.length}</span>` : `${icon("check")}<span class="publish__label">Published</span>`;
     }
     const bar = $("#changes");
-    if (changes.length) {
+    // on the Payments page the same panel sits inside the scanner section, so don't show it twice
+    const payOnly = current === "payments" && changes.length && changes.every((c) => /payment scanner|UPI details/.test(c));
+    if (changes.length && !payOnly) {
       bar.hidden = false;
-      bar.innerHTML = `<span class="changes__icon">${icon("edit")}</span><div class="changes__text"><b>${changes.length} unpublished change${changes.length === 1 ? "" : "s"}</b><small>Customers still see the live site. Preview to check, then publish.</small></div>
-        <button class="btn btn--sm btn--ghost" data-act="discard">Discard</button><button class="btn btn--sm btn--ghost" data-act="open-preview">${icon("eye")}Preview</button><button class="btn btn--sm btn--accent" data-act="publish">${icon("publish")}Publish</button>
-        <div class="changes__list">${changes.slice(0, 8).map((c) => `<span class="chip chip--orange">${esc(c)}</span>`).join("")}${changes.length > 8 ? `<span class="chip">+${changes.length - 8} more</span>` : ""}</div>`;
+      // what changed goes on the title line (two named, then "+N more"), instead of a row of tags under the panel
+      const what = changes.slice(0, 2).join(" · ") + (changes.length > 2 ? ` · +${changes.length - 2} more` : "");
+      bar.innerHTML = `<span class="changes__icon">${icon("edit")}</span><div class="changes__text"><b title="${esc(changes.join("\n"))}">${esc(what)}</b><small>Not published yet. Customers still see the live site. Preview to check, then publish.</small></div>
+        <button class="btn btn--sm btn--ghost" data-act="discard">Discard</button><button class="btn btn--sm btn--ghost" data-act="open-preview">${icon("eye")}Preview</button><button class="btn btn--sm btn--accent" data-act="publish">${icon("publish")}Publish</button>`;
     } else bar.hidden = true;
     $("#pvPublish").disabled = !changes.length;
     buildNav();
@@ -1470,7 +1565,7 @@
     refreshChrome();
     reloadPreview();
     toast("Your changes are live on the website", "ok", { label: "View site", fn: () => open("index.html", "_blank") });
-    if (current === "dashboard" || current === "settings") rerender();
+    if (current === "dashboard" || current === "settings" || current === "payments") rerender();
   }
   async function discard() {
     if (!(await confirmBox("Discard unpublished changes?", "Your draft goes back to match the live website. This can't be undone.", "Discard", true))) return;
@@ -1637,6 +1732,8 @@
       }
       case "toggle-builtin": { const k = t.dataset.key; d.builtins[k] = d.builtins[k] === false; t.setAttribute("aria-checked", d.builtins[k]); t.closest(".layout__row")?.classList.toggle("is-off", !d.builtins[k]); commit(); break; }
       case "move-block": moveBlock(t.dataset.key, +t.dataset.d); break;
+      case "edit-block": pendingJump = t.dataset.jump; if (current === "content") { e.preventDefault(); rerender(); } break;   // the link opens Page content; its mount scrolls to the block
+      case "edit-custom": document.getElementById("secList")?.scrollIntoView({ behavior: "smooth", block: "center" }); break;
       case "set-skin": {
         d.theme = { ...(d.theme || {}), skin: t.dataset.key };
         $$("[data-act='set-skin']").forEach((b) => b.classList.toggle("is-on", b === t));
@@ -1674,17 +1771,17 @@
       case "bulk-status": {
         const ids = [...ui.orders.sel], to = t.dataset.s;
         let n = 0;
-        ids.forEach((oid) => { const o = db.orders.find((x) => x.id === oid); if (o && isSale(o) && STATUSES.indexOf(to) > STATUSES.indexOf(o.status)) { o.status = to; n++; } });
+        ids.forEach((oid) => { const o = db.orders.find((x) => x.id === oid); if (o && isSale(o) && STATUSES.indexOf(to) > STATUSES.indexOf(o.status)) { o.status = to; stamp(o, to); n++; } });
         JBData.log(db, `${n} orders marked as ${to}`);
         ui.orders.sel.clear();
-        commit(n ? `${n} order${n === 1 ? "" : "s"} marked as ${to}` : "Nothing to update — those orders are already further along") && rerender();
+        commit(n ? `${n} order${n === 1 ? "" : "s"} marked as ${to}` : "Nothing to update. Those orders are already further along") && rerender();
         break;
       }
       case "restock-low": {
         const ids = draft().products.filter((p) => stockOf(p.id) <= 5).map((p) => p.id);
         ids.forEach((pid) => (db.stock[pid] = stockOf(pid) + 20));
         JBData.log(db, `Restocked ${ids.length} products (+20 each)`);
-        commit(`Restocked ${ids.length} product${ids.length === 1 ? "" : "s"} — +20 each`) && rerender();
+        commit(`Restocked ${ids.length} product${ids.length === 1 ? "" : "s"}, +20 each`) && rerender();
         break;
       }
       case "edit-goal": {
@@ -1700,18 +1797,18 @@
       case "open-customer": openCustomer(t.dataset.email); break;
       case "set-status": {
         const o = db.orders.find((x) => x.id === id);
-        o.status = t.dataset.s; JBData.log(db, `Order #${o.id} marked as ${o.status}`);
+        o.status = t.dataset.s; stamp(o, o.status); JBData.log(db, `Order #${o.id} marked as ${o.status}`);
         commit(`Order #${o.id} is now ${o.status}`); openOrder(id); if (current === "orders" || current === "dashboard") rerender(); break;
       }
       case "cancel-order": {
         const o = db.orders.find((x) => x.id === id);
         if (!(await confirmBox(`Cancel order #${o.id}?`, "Its items go back into stock.", "Cancel order", true))) return;
-        o.status = "cancelled"; o.items.forEach((l) => { if (l.id in db.stock) db.stock[l.id] += l.qty; });
+        o.status = "cancelled"; stamp(o, "cancelled"); o.items.forEach((l) => { if (l.id in db.stock) db.stock[l.id] += l.qty; });
         JBData.log(db, `Order #${o.id} cancelled`); commit(`Order #${o.id} cancelled`); closeDrawer(); rerender(); break;
       }
       case "export-csv": {
-        const rows = [["Order", "Date", "Customer", "Email", "City", "Items", "Total", "Payment", "Status"],
-          ...db.orders.map((o) => [o.id, new Date(o.date).toISOString().slice(0, 10), o.customer.name, o.customer.email, o.customer.city, o.items.map((l) => `${l.qty}x ${l.name}`).join("; "), o.total, o.method, o.status])];
+        const rows = [["Order", "Date", "Customer", "Email", "City", "Items", "Total", "Payment", "Paid / COD", "Status"],
+          ...db.orders.map((o) => [o.id, new Date(o.date).toISOString().slice(0, 10), o.customer.name, o.customer.email, o.customer.city, o.items.map((l) => `${l.qty}x ${l.name}`).join("; "), o.total, o.method, payType(o) === "cod" ? "Cash on delivery" : "Paid online", o.status])];
         download(`jb-orders-${new Date().toISOString().slice(0, 10)}.csv`, rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n"), "text/csv");
         toast("Orders exported"); break;
       }

@@ -176,6 +176,7 @@
 
   /* ---------- Scroll-driven sections ---------- */
   const cine = $(".cine"), statement = $(".statement"), panels = $$(".panel");
+  const phone = matchMedia("(max-width: 760px)");
   const hs = $(".hscroll"), track = $("#hTrack"), bar = $("#scrollProgress");
   let vh = innerHeight, head = headH(), hsTravel = 0;
 
@@ -187,8 +188,11 @@
   function layout() {
     vh = innerHeight; head = headH();
     if (hs && track) {
-      hsTravel = Math.max(0, track.scrollWidth - innerWidth);
-      hs.style.height = `${hsTravel + vh}px`; // vertical distance = sideways distance
+      if (phone.matches) { hsTravel = 0; hs.style.height = ""; track.style.removeProperty("--x"); }   // phones: a normal swipeable row, not pinned
+      else {
+        hsTravel = Math.max(0, track.scrollWidth - innerWidth);
+        hs.style.height = `${hsTravel + vh}px`; // vertical distance = sideways distance
+      }
     }
   }
 
@@ -214,15 +218,20 @@
       cine.style.setProperty("--m", clamp((p - 0.06) / 0.72).toFixed(4));
     }
     if (statement && words.length) {
-      const lit = Math.round(clamp((pinProgress(statement) - 0.05) / 0.8) * words.length);
-      words.forEach((w, i) => w.classList.toggle("is-lit", i < lit));
+      if (phone.matches) {
+        // phones: the statement isn't pinned; each word lights up as it passes 70% of the way up the screen
+        words.forEach((w) => w.classList.toggle("is-lit", w.getBoundingClientRect().top < vh * 0.7));
+      } else {
+        const lit = Math.round(clamp((pinProgress(statement) - 0.05) / 0.8) * words.length);
+        words.forEach((w, i) => w.classList.toggle("is-lit", i < lit));
+      }
     }
     panels.forEach((p, i) => {
       const next = panels[i + 1];
       const c = next ? clamp(1 - (next.getBoundingClientRect().top - head) / (vh - head)) : 0;
       p.style.setProperty("--c", c.toFixed(4));
     });
-    if (hs && track) {
+    if (hs && track && !phone.matches) {
       const p = pinProgress(hs);
       track.style.setProperty("--x", `${(-p * hsTravel).toFixed(1)}px`);
       hs.style.setProperty("--hp", p.toFixed(4));

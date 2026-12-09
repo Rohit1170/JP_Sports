@@ -1,4 +1,4 @@
-<!doctype html>
+﻿<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -8,10 +8,9 @@
   <link rel="icon" href="images/emblem.png">
   <link rel="preload" as="image" href="images/emblem-dark.png">
   <link rel="preload" as="image" href="images/wordmark-dark.png">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&family=Russo+One&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css">
-  <link rel="stylesheet" href="fx.css">
+  <link rel="stylesheet" href="fonts/fonts.css?v=20261203005338">
+  <link rel="stylesheet" href="styles.css?v=20261203005338">
+  <link rel="stylesheet" href="fx.css?v=20261203005338">
   <!-- apply the saved / system colour mode before first paint so there's no flash -->
   <script>
     try {
@@ -63,7 +62,7 @@
         <img src="images/wordmark.png" alt="JB Sports – The Fitness &amp; Sports Store" class="brand__wordmark">      </a>
       <nav class="nav" id="nav">
         <div class="nav__item has-mega">
-          <a href="#sports">Shop by Sports</a>
+          <a href="#passion">Shop by Sports</a>
           <div class="mega">
             <div class="mega__col"><h4>Team Sports</h4><a href="#">Football</a><a href="#">Cricket</a><a href="#">Basketball</a><a href="#">Volleyball</a><a href="#">Hockey</a></div>
             <div class="mega__col"><h4>Racquet</h4><a href="#">Badminton</a><a href="#">Pickleball</a><a href="#">Tennis</a><a href="#">Table Tennis</a></div>
@@ -85,13 +84,22 @@
         <div class="nav__item"><a href="#drop">Sale</a></div>
       </nav>
       <div class="header__actions">
-        <button class="icon-btn mode-toggle" id="modeToggle" aria-label="Switch to dark mode" title="Dark / light mode">
-          <svg class="mode-toggle__sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg>
-          <svg class="mode-toggle__moon" viewBox="0 0 24 24"><path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11Z"/></svg>
-        </button>
         <button class="icon-btn" id="searchOpen" aria-label="Search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></button>
-        <a class="icon-btn hide-sm wa-head" id="waHead" href="#" target="_blank" rel="noopener" aria-label="Chat on WhatsApp" title="Chat on WhatsApp"><svg viewBox="0 0 24 24"><use href="#i-wa"/></svg></a>
-        <a class="icon-btn acct-btn" id="acctBtn" href="#/account" aria-label="My account"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg></a>
+        <!-- Profile menu: account links, order tracking, WhatsApp and the light/dark switch -->
+        <div class="pmenu-wrap">
+          <button class="icon-btn acct-btn" id="acctBtn" type="button" aria-label="My account" aria-haspopup="true" aria-expanded="false" aria-controls="pmenu"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg></button>
+          <div class="pmenu" id="pmenu" hidden>
+            <div class="pmenu__head" id="pmenuHead"></div>
+            <a class="pmenu__item" href="#/account"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>My account</a>
+            <a class="pmenu__item" href="#/account/orders"><svg viewBox="0 0 24 24"><path d="M5 7h14l-1.2 12.2a2 2 0 0 1-2 1.8H8.2a2 2 0 0 1-2-1.8Z"/><path d="M9 7V6a3 3 0 0 1 6 0v1"/></svg>My orders</a>
+            <a class="pmenu__item" href="#/track"><svg viewBox="0 0 24 24"><path d="M1 4h14v12H1zM15 9h4l3 3v4h-7"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="18" r="2"/></svg>Track order</a>
+            <a class="pmenu__item pmenu__item--wa js-wa" href="#"><svg viewBox="0 0 24 24"><use href="#i-wa"/></svg>Chat on WhatsApp</a>
+            <div class="pmenu__sep"></div>
+            <button class="pmenu__item pmenu__mode" id="modeToggle" type="button" role="switch" aria-checked="false" aria-label="Switch to dark mode">
+              <svg viewBox="0 0 24 24"><path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11Z"/></svg>Dark mode<span class="pmenu__switch" aria-hidden="true"><i></i></span>
+            </button>
+          </div>
+        </div>
         <a class="icon-btn" id="wishOpen" href="#/account/wishlist" aria-label="Wishlist" title="Wishlist"><svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10Z"/></svg><span class="badge" id="wishCount">0</span></a>
         <button class="icon-btn" id="cartOpen" aria-label="Cart"><svg viewBox="0 0 24 24"><path d="M5 7h14l-1.2 12.2a2 2 0 0 1-2 1.8H8.2a2 2 0 0 1-2-1.8Z"/><path d="M9 7V6a3 3 0 0 1 6 0v1"/></svg><span class="badge" id="cartCount">0</span></button>
       </div>
@@ -113,6 +121,8 @@
     <section class="catpage" id="catpage" hidden aria-live="polite"></section>
     <!-- My account (#/account/<tab>): profile, orders, addresses, wishlist, themes & skins -->
     <section class="acct" id="acctPage" hidden></section>
+    <!-- Track order (#/track/<id>): order number + phone or email; signed-in shoppers see their orders (track.js) -->
+    <section class="trackpg" id="trackPage" hidden></section>
 
     <!-- Cinematic hero: the headline shrinks away while the product grows to fill the screen (scroll-driven, fx.js) -->
     <section class="cine" id="hero" data-scroll>
@@ -126,14 +136,14 @@
             <span class="cine__line"><span>GEAR UP.</span></span>
             <span class="cine__line cine__line--accent"><span>LEVEL UP.</span></span>
           </h1>
-          <p class="cine__sub">Football, cricket, badminton, gym &amp; more — gear built for every game.</p>
+          <p class="cine__sub">Football, cricket, badminton, gym &amp; more. Gear built for every game.</p>
           <div class="cine__ctas">
             <a href="#new" class="btn btn--accent magnetic arrow-btn"><span id="heroCta">Shop now</span> <span class="arrow-btn__icon" aria-hidden="true"><i>→</i><i>→</i></span></a>
             <a href="#passion" class="arrow-link"><span id="heroLink">Explore sports</span> <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg></a>
           </div>
         </div>
         <div class="cine__media" data-cursor="view">
-          <img src="images/best/best-1.jpg" alt="Featured product" id="heroImg">
+          <img src="images/best/hero-boot.jpg" alt="Aura Pro football boot" id="heroImg">
           <div class="cine__caption">
             <span class="eyebrow" id="heroCapLabel">Featured</span>
             <h2 id="heroCaption">Engineered<br>for speed.</h2>
@@ -215,7 +225,7 @@
           <div class="panel__text">
             <span class="panel__num">03</span>
             <h3>RACQUET</h3>
-            <p>Badminton, pickleball and tennis — own every inch of the court.</p>
+            <p>Badminton, pickleball and tennis. Own every inch of the court.</p>
             <a href="#/sport/badminton" class="arrow-link arrow-link--light">Shop racquet sports <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg></a>
           </div>
           <div class="panel__media" data-cursor="view"><img src="images/best/best-4.jpg" alt="Pickleball paddle and balls" loading="lazy"></div>
@@ -244,12 +254,6 @@
         <div class="hscroll__track" id="hTrack"></div>
         <div class="container"><div class="hscroll__bar"><span id="hBar"></span></div></div>
       </div>
-    </section>
-
-    <!-- Explore all sports -->
-    <section class="section container reveal" id="sports">
-      <div class="section__head"><h2 id="sportsTitle">EXPLORE ALL SPORTS</h2></div>
-      <div class="sports" id="sportsRow"></div>
     </section>
 
     <!-- Weekly price drop -->
@@ -314,22 +318,25 @@
     </a>
   </section>
 
-  <footer class="footer">
-    <div class="container footer__grid">
-      <div>
-        <a href="#" class="brand brand--footer" aria-label="JB Sports home">
-          <span class="brand__badge"><img src="images/emblem.png" alt="" class="brand__emblem"></span>
-          <img src="images/wordmark-white.png" alt="JB Sports – The Fitness &amp; Sports Store" class="brand__wordmark">
-        </a>
-        <p class="footer__about" id="footerAbout">JB Sports – the fitness &amp; sports store. Quality gear for every game, every workout and every athlete.</p>
+  <!-- Footer: brand + payments, a short Shop list (filled with real sport pages) and Help -->
+  <footer class="footer ft">
+    <div class="container">
+      <div class="ft-main">
+        <div class="ft-brand">
+          <a href="#" class="brand brand--footer" aria-label="JB Sports home">
+            <span class="brand__badge"><img src="images/emblem.png" alt="" class="brand__emblem"></span>
+            <img src="images/wordmark-white.png" alt="JB Sports – The Fitness &amp; Sports Store" class="brand__wordmark">
+          </a>
+          <p class="footer__about" id="footerAbout">JB Sports – the fitness &amp; sports store. Quality gear for every game, every workout and every athlete.</p>
+          <div class="ft-pay" aria-label="Ways to pay"><span>UPI</span><span>Cash on delivery</span></div>
+        </div>
+        <nav class="ft-col" aria-label="Shop"><h4>Shop</h4><div id="ftSports"><a href="#passion">Shop by sport</a></div></nav>
+        <nav class="ft-col" aria-label="Help"><h4>Help</h4><div><a href="#/track">Track order</a><a href="#/account">My account</a><a href="#/account/wishlist">Wishlist</a><a href="#" class="js-wa">WhatsApp us</a></div></nav>
       </div>
-      <div><h4>Shop</h4><a href="#">Football</a><a href="#">Cricket</a><a href="#">Badminton</a><a href="#">Basketball</a><a href="#">Fitness</a></div>
-      <div><h4>Help</h4><a href="#">Track Order</a><a href="#">Shipping Policy</a><a href="#">Returns &amp; Refunds</a><a href="#">Size Guide</a><a href="#">Contact Us</a></div>
-      <div><h4>Company</h4><a href="#">About Us</a><a href="#">Store Location</a><a href="#">Bulk &amp; Team Orders</a><a href="#">Careers</a><a href="#">Blogs</a></div>
-    </div>
-    <div class="container footer__bottom">
-      <span>© <span id="year"></span> JB Sports. All rights reserved.</span>
-      <span>Terms · Privacy</span>
+      <div class="ft-bottom">
+        <span>© <span id="year"></span> JB Sports · Gear up. Level up.</span>
+        <a href="#" class="ft-top" id="toTop">Back to top <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></a>
+      </div>
     </div>
   </footer>
 
@@ -338,7 +345,7 @@
   <aside class="drawer drawer--left" id="mobileNav" aria-label="Menu">
     <div class="drawer__head"><img src="images/wordmark.png" alt="JB Sports" class="drawer__logo"><button class="icon-btn" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
     <div class="drawer__body mobile-links">
-      <a href="#sports">Shop by Sports</a><a href="#">Footwear</a><a href="#">Fitness</a><a href="#new">New</a><a href="#drop">Sale</a><a href="#/account/wishlist">Wishlist</a><a href="#/account">My Account</a><a href="#" class="js-wa">Chat on WhatsApp</a>
+      <a href="#passion">Shop by Sports</a><a href="#">Footwear</a><a href="#">Fitness</a><a href="#new">New</a><a href="#drop">Sale</a><a href="#/account/wishlist">Wishlist</a><a href="#/track">Track order</a><a href="#/account">My Account</a><a href="#" class="js-wa">Chat on WhatsApp</a>
     </div>
   </aside>
 
@@ -530,6 +537,7 @@
           </div>
           <div class="co-card join" id="joinCard" hidden></div>
           <div class="success__actions">
+            <a class="btn btn--outline" id="trackThis" href="#/track">Track this order</a>
             <button class="btn btn--accent" id="continueShopping">Continue shopping</button>
           </div>
         </section>
@@ -564,6 +572,7 @@
   <script src="script.js"></script>
   <script src="checkout.js"></script>
   <script src="account.js"></script>
+  <script src="track.js"></script>
   <script src="fx.js"></script>
 </body>
 </html>

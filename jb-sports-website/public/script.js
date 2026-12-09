@@ -60,7 +60,7 @@ const BEST = [
   ["AURA Football Stud Shoe", "Rise above the competition. Speed, agility & precision for players who dominate.", "shoe", "#e63a7a", "#7f1d3a", "#2b0a14"],
   ["ASHTANG", "Built to match your speed. Engineered to amplify it.", "shoe", "#e8ff3a", "#1f2937", "#030712"],
   ["ASTRO TRAINING SHOE", "Grip that sticks. Elite-level performance with zero distractions.", "shoe", "#0ea5e9", "#0c4a6e", "#03141f"],
-  ["PICKLEBALL", "It’s a small court — but your game is bigger, faster, sharper.", "paddle", "#12823b", "#3f6212", "#11190a"],
+  ["PICKLEBALL", "It’s a small court, but your game is bigger, faster, sharper.", "paddle", "#12823b", "#3f6212", "#11190a"],
   ["TRAINING & GYM", "Made in reps. Forged in sweat. This is where champions are built.", "dumbbell", "", "#78350f", "#1c0d03"],
 ];
 
@@ -196,7 +196,7 @@ if ($("#hTrack")) $("#hTrack").innerHTML = inList("trending").map(cardHTML).join
     stack.insertAdjacentHTML("beforeend", H.panels.map((p, i) => `<article class="panel" style="--pc1:${esc(p.c1 || "#0d2c52")};--pc2:${esc(p.c2 || "#061528")}">
       <div class="container panel__inner">
         <div class="panel__text"><span class="panel__num">${String(i + 1).padStart(2, "0")}</span><h3>${esc(p.title)}</h3><p>${esc(p.text)}</p>
-          ${p.cta ? `<a href="${esc(p.link || "#sports")}" class="arrow-link arrow-link--light">${esc(p.cta)} <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg></a>` : ""}</div>
+          ${p.cta ? `<a href="${esc(p.link || "#passion")}" class="arrow-link arrow-link--light">${esc(p.cta)} <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg></a>` : ""}</div>
         ${p.img ? `<div class="panel__media" data-cursor="view"><img src="${esc(p.img)}" alt="${esc(p.title)}"></div>` : ""}
       </div></article>`).join(""));
   }
@@ -259,7 +259,7 @@ if ($("#customSections")) $("#customSections").innerHTML = CONTENT.sections.filt
     const c = CONTENT.categories.find((x) => x.name.toLowerCase() === t);
     return c ? c.slug : ALIAS[t] || t.replace(/&/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
   };
-  $$(".mega__col a, .footer__grid div:nth-child(2) a").forEach((a) => (a.href = `#/sport/${slugFor(a.textContent)}`));
+  $$(".mega__col a").forEach((a) => (a.href = `#/sport/${slugFor(a.textContent)}`));
   $$(".mobile-links a").forEach((a) => { if (a.textContent.trim() === "Fitness") a.href = "#/sport/fitness"; });
   $$(".nav__item > a").forEach((a) => { if (a.textContent.trim() === "Fitness") a.href = "#/sport/fitness"; });
 }
@@ -287,7 +287,7 @@ function renderCategory(slug) {
     <div class="catpage__hero">
       ${cat.img ? `<img class="catpage__bg" src="${cat.img}" alt="">` : ""}
       <div class="container catpage__heroInner">
-        <nav class="catpage__crumbs" aria-label="Breadcrumb"><a href="#">Home</a><span>/</span><a href="#sports">Sports</a><span>/</span><b>${esc(cat.name)}</b></nav>
+        <nav class="catpage__crumbs" aria-label="Breadcrumb"><a href="#">Home</a><span>/</span><a href="#passion">Sports</a><span>/</span><b>${esc(cat.name)}</b></nav>
         <span class="eyebrow">Shop by sport</span>
         <h1 class="catpage__title">${esc(cat.name)}</h1>
         ${cat.blurb ? `<p class="catpage__blurb">${esc(cat.blurb)}</p>` : ""}
@@ -313,7 +313,7 @@ function renderCategory(slug) {
   const paint = () => {
     const list = all.filter(FILTERS[catState.filter]).sort(SORTS[catState.sort]);
     $("#catGrid").innerHTML = list.length ? list.map(cardHTML).join("")
-      : `<div class="catpage__empty"><b>${all.length ? "Nothing matches that filter" : "New stock is on its way"}</b><p>${all.length ? "Try another filter." : `We're restocking ${esc(cat.name)} — check back soon or explore another sport.`}</p><a href="#" class="arrow-link">Back to the store <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg></a></div>`;
+      : `<div class="catpage__empty"><b>${all.length ? "Nothing matches that filter" : "New stock is on its way"}</b><p>${all.length ? "Try another filter." : `We're restocking ${esc(cat.name)}. Check back soon or explore another sport.`}</p><a href="#" class="arrow-link">Back to the store <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg></a></div>`;
   };
   paint();
   $("#catFilters").addEventListener("click", (e) => {
@@ -329,11 +329,17 @@ function renderCategory(slug) {
 function route() {
   const m = location.hash.match(/^#\/sport\/([\w-]+)/);
   const acct = location.hash.match(/^#\/account(?:\/([\w-]+))?/);
-  const wasPage = document.body.classList.contains("on-catpage") || document.body.classList.contains("on-acct");
-  const acctPage = $("#acctPage");
+  const trk = location.hash.match(/^#\/track(?:\/([\w-]+))?/);
+  const wasPage = ["on-catpage", "on-acct", "on-track"].some((c) => document.body.classList.contains(c));
+  const acctPage = $("#acctPage"), trackPage = $("#trackPage");
   document.body.classList.toggle("on-catpage", !!m); catpage.hidden = !m;
   document.body.classList.toggle("on-acct", !!acct); if (acctPage) acctPage.hidden = !acct;
-  if (m) {
+  document.body.classList.toggle("on-track", !!trk); if (trackPage) trackPage.hidden = !trk;
+  if (trk) {
+    window.JBTrack?.render(trk[1] || "");
+    scrollTo({ top: 0, behavior: "instant" });
+    closeDrawers?.();
+  } else if (m) {
     catState.filter = "all";
     renderCategory(m[1]);
     scrollTo({ top: 0, behavior: "instant" });
@@ -512,7 +518,7 @@ route();
 
 /* Admin preview: no intro, and a small badge so it's clear these are unpublished changes */
 if (PREVIEW_PARAM) {
-  document.body.insertAdjacentHTML("beforeend", `<div class="preview-badge" role="status"><span></span>${PREVIEW ? "Preview — your unpublished changes" : "Preview — live website"}</div>`);
+  document.body.insertAdjacentHTML("beforeend", `<div class="preview-badge" role="status"><span></span>${PREVIEW ? "Preview: your unpublished changes" : "Preview: live website"}</div>`);
   // keep links inside the preview (the admin iframe) instead of leaving preview mode
   document.addEventListener("click", (e) => {
     const a = e.target.closest('a[href^="index.html"], a[href="/"]');
@@ -569,3 +575,9 @@ $$(".reveal").forEach((el) => (revealer ? revealer.observe(el) : el.classList.ad
   // animation frames pause in background tabs, so a plain timer guarantees the intro still ends
   setTimeout(() => { bar.style.width = "100%"; pct.textContent = 100; leave(); }, MAX_MS + 300);
 })();
+
+/* footer: back to top */
+document.getElementById("toTop")?.addEventListener("click", (e) => { e.preventDefault(); scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); });
+
+/* footer: the Shop column lists real sport pages (the first five), then all sports */
+{ const box = document.getElementById("ftSports"); if (box) box.innerHTML = CATEGORIES.slice(0, 5).map((c) => `<a href="#/sport/${c.slug}">${esc(c.name)}</a>`).join("") + `<a href="#passion">All sports →</a>`; }

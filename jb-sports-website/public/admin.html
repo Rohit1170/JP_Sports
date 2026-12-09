@@ -6,9 +6,8 @@
   <title>JB Sports Admin</title>
   <meta name="robots" content="noindex">
   <link rel="icon" href="images/emblem.png">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&family=Russo+One&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="admin.css">
+  <link rel="stylesheet" href="fonts/fonts.css?v=20261202235202">
+  <link rel="stylesheet" href="admin.css?v=20261202235202">
   <script>
     try { const t = localStorage.getItem("jb-admin-theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}
     // favicon follows the theme too
@@ -48,7 +47,7 @@
       <div class="side__foot">
         <a class="side__site" href="index.html" target="_blank" rel="noopener"><span>View website</span><svg viewBox="0 0 24 24"><path d="M7 17 17 7M9 7h8v8"/></svg></a>
         <button class="side__theme" id="themeToggle" type="button"><span class="side__themeLabel">Dark mode</span><span class="switch"><i></i></span></button>
-        <button class="side__site" id="signOut" type="button"><span>Sign out</span><svg viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg></button>
+        <button class="side__site" id="signOut" type="button" style="width:100%;background:none;border:0;cursor:pointer;font:inherit"><span>Sign out</span><svg viewBox="0 0 24 24"><path d="M15 17l5-5-5-5M20 12H9M12 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7"/></svg></button>
       </div>
     </aside>
     <div class="side__scrim" id="sideScrim"></div>

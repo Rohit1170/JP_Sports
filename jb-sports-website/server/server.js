@@ -174,6 +174,8 @@ function createOrder(body, user) {
   const order = {
     id, date: new Date(now).toISOString(), customer, items: lines, subtotal, discount, shipping, total,
     coupon: coupon ? coupon.code : "", speed, token: crypto.randomBytes(16).toString("hex"),
+    // for the Track order page: expected delivery, and when each status was reached
+    eta: new Date(now + (speed === "express" ? 2 : 5) * 864e5).toISOString(), history: { placed: new Date(now).toISOString() },
     userId: user ? user.public_id : null, // signed-in customer, if any
     payment: method,
     ...(method === "upi"
@@ -216,6 +218,17 @@ app.post("/api/orders/mine", (req, res) => {
   const orders = tokens.map((t) => db().orders.find((o) => o.id === t?.id && o.token && same(o.token, t?.token))).filter(Boolean).map(forCustomer);
   res.json({ orders });
 });
+// Track order: anyone with the order number and the phone number or email used at checkout
+app.post("/api/orders/track", (req, res) => {
+  if (limited("k" + req.ip, 15, 10 * 60e3)) return res.status(429).json({ error: "Too many tries. Please wait a few minutes." });
+  const id = clean(req.body?.id, 30).replace(/^#/, "").toUpperCase(), who = clean(req.body?.who, 120).toLowerCase();
+  const last10 = (s) => String(s || "").replace(/\D/g, "").slice(-10);
+  const o = id && who && db().orders.find((x) => x.id.toUpperCase() === id);
+  const ok = o && (who.includes("@") ? (o.customer.email || "").toLowerCase() === who : last10(who).length === 10 && last10(o.customer.phone) === last10(who));
+  // the same answer whether the order number or the contact detail was wrong, so order numbers can't be probed
+  if (!ok) return res.status(404).json({ error: "We couldn't find an order with those details. Check the order number in your confirmation." });
+  res.json({ order: forCustomer(o) });
+});
 
 /* ---------- Admin API ---------- */
 app.post("/api/admin/login", (req, res) => {
@@ -253,14 +266,19 @@ app.put("/api/admin/db", (req, res) => {
     if (!(id in inc.stock)) return;
     if (delta || !(id in d.stock)) d.stock[id] = Math.max(0, Math.round((+d.stock[id] || 0) + delta));
   });
-  // orders: status changes from the admin; removed only if the admin had seen them; new website orders kept
+  // orders: status changes and shipping details from the admin; removed only if the admin had seen them; new website orders kept
   const incOrders = new Map(inc.orders.map((o) => [o.id, o])), seen = new Set(base.orderIds || []);
+  const stamp = (o, s) => ({ ...o, history: { placed: o.date, ...(o.history || {}), [s]: new Date().toISOString() } });
   d.orders = d.orders.filter((o) => incOrders.has(o.id) || !seen.has(o.id)).map((o) => {
     const x = incOrders.get(o.id);
-    if (!x || !STATUSES.includes(x.status) || x.status === o.status) return o;
+    if (!x) return o;
+    // courier, tracking number and tracking link, shown on the customer's Track order page
+    const ship = { courier: clean(x.courier, 40), awb: clean(x.awb, 40), trackUrl: /^https?:\/\//i.test(clean(x.trackUrl, 300)) ? clean(x.trackUrl, 300) : "" };
+    if (ship.courier !== (o.courier || "") || ship.awb !== (o.awb || "") || ship.trackUrl !== (o.trackUrl || "")) o = { ...o, ...ship };
+    if (!STATUSES.includes(x.status) || x.status === o.status) return o;
     // unpaid UPI orders only move through the payment endpoints (confirm / reject); the admin may still cancel them
-    if (o.status === "pending") return x.status === "cancelled" ? { ...o, status: "cancelled", paymentStatus: "cancelled" } : o;
-    return { ...o, status: x.status };
+    if (o.status === "pending") return x.status === "cancelled" ? stamp({ ...o, status: "cancelled", paymentStatus: "cancelled" }, "cancelled") : o;
+    return stamp({ ...o, status: x.status }, x.status);
   });
   const have = new Set(d.orders.map((o) => o.id));
   inc.orders.filter((o) => o?.id && !have.has(o.id)).forEach((o) => d.orders.push(o)); // restored from a backup
