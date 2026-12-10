@@ -186,7 +186,8 @@ if ($("#hTrack")) $("#hTrack").innerHTML = inList("trending").map(cardHTML).join
   ["heroCta", "heroLink", "newTitle", "passionEyebrow", "passionTitle", "trendingEyebrow", "trendingTitle", "sportsTitle", "dropTitle", "newsTitle", "newsText", "ctaEyebrow", "ctaLine1", "ctaLine2", "footerAbout"].forEach((k) => setText(k, H[k]));
   setText("heroCapLabel", H.heroCaptionLabel);
   if ($("#heroCaption")) $("#heroCaption").innerHTML = esc(H.heroCaption).replace(/\n/g, "<br>");
-  if ($("#heroImg") && H.heroImg) $("#heroImg").src = H.heroImg;
+  // older saved content still points at the small single-boot crop: show the three-boot photo instead
+  if ($("#heroImg") && H.heroImg) $("#heroImg").src = /hero-boot\.jpg$/.test(H.heroImg) ? "images/best/best-1.jpg" : H.heroImg;
   const words = (s) => s.split(",").map((w) => w.trim()).filter(Boolean).map((w) => `${esc(w)} <i>✦</i> `).join("") + "&nbsp;";
   if ($("#mq1")) $("#mq1").innerHTML = words(H.marquee1);
   if ($("#mq2")) $("#mq2").innerHTML = words(H.marquee2);

@@ -64,7 +64,7 @@
   /* Every text, image and the order of the homepage blocks; edited in the admin "Homepage content" view */
   const HOME = {
     order: ["marquee", "newArrivals", "custom", "statement", "passion", "trending", "sports", "drop", "collections", "stats", "trust", "newsletter"],
-    heroCta: "Shop now", heroLink: "Explore sports", heroImg: "images/best/hero-boot.jpg", heroCaptionLabel: "Featured", heroCaption: "Engineered\nfor speed.",
+    heroCta: "Shop now", heroLink: "Explore sports", heroImg: "images/best/best-1.jpg", heroCaptionLabel: "Featured", heroCaption: "Engineered\nfor speed.",
     marquee1: "FOOTBALL, CRICKET, BADMINTON, BASKETBALL, FITNESS, RUNNING",
     marquee2: "GEAR UP, LEVEL UP, PLAY HARD, TRAIN SMART, MOVE FAST",
     newTitle: "NEW ARRIVALS",
