@@ -153,19 +153,34 @@
     const box = $("#authStep");
     clearInterval(auth.timer);
     if (step === "email") {
-      box.innerHTML = `<h1>Sign in or join</h1>
+      // the design's "Join the JB squad" form; returning customers switch to email only. Either way a code confirms the email.
+      const join = auth.mode !== "signin";
+      box.innerHTML = join ? `<h1>Join the JB squad</h1>
+        <p>Track your orders live, save delivery addresses, keep a wishlist and pick your own look for the store.</p>
+        <form id="authEmail" class="acct__form" novalidate>
+          <label class="field"><span>Full name</span><input name="name" autocomplete="name" value="${esc(auth.name || "")}" required></label>
+          <label class="field"><span>Email</span><input name="email" type="email" inputmode="email" autocomplete="email" value="${esc(auth.email)}" required></label>
+          <label class="field"><span>Mobile number <em>(optional)</em></span><input name="phone" inputmode="numeric" maxlength="10" autocomplete="tel-national" value="${esc(auth.phone || "")}"></label>
+          <button class="btn btn--accent btn--block btn--lg">Create my account</button>
+          <small class="muted">We'll email you a 6-digit code to confirm it's you. No password needed. Already ordered? Use the same email to see those orders.</small>
+          <div class="otp-links"><button type="button" class="link-arrow" id="authMode">Already have an account? Sign in</button></div>
+        </form>` : `<h1>Welcome back</h1>
         <p>Enter your email and we'll send you a 6-digit code. No password needed.</p>
         <form id="authEmail" class="acct__form" novalidate>
           <label class="field"><span>Email</span><input name="email" type="email" inputmode="email" autocomplete="email" value="${esc(auth.email)}" required></label>
           <button class="btn btn--accent btn--block btn--lg">Send code</button>
-          <small class="muted">New here? Your account is created when you enter the code.</small>
+          <div class="otp-links"><button type="button" class="link-arrow" id="authMode">New here? Create an account</button></div>
         </form>`;
       const form = $("#authEmail");
-      form.elements.email.focus();
+      $("#authMode").onclick = () => { auth.mode = join ? "signin" : "join"; mountSignIn("email"); };
+      if (join) { digitsOnly(form.elements.phone); form.elements.name.focus(); } else form.elements.email.focus();
       form.onsubmit = async (e) => {
         e.preventDefault();
         const email = form.elements.email.value.trim().toLowerCase();
-        if (!showErrors(form, { email: /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) ? "" : "Enter a valid email address" })) return;
+        const name = join ? form.elements.name.value.trim() : "", phone = join ? form.elements.phone.value.trim() : "";
+        if (!showErrors(form, { email: /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) ? "" : "Enter a valid email address",
+          ...(join ? { name: name.length < 2 ? "Enter your name" : "", phone: !phone || /^[6-9]\d{9}$/.test(phone) ? "" : "Enter a valid 10-digit number" } : {}) })) return;
+        Object.assign(auth, { name, phone });
         busy(form, true);
         try {
           const r = await JBData.auth.requestCode(email);
@@ -207,7 +222,12 @@
         try {
           const { user, isNew } = await JBData.auth.verify(auth.email, input.value);
           clearInterval(auth.timer);
-          signedIn(user, isNew);
+          // joined with the design's form: save the name and mobile they already typed, so there's no extra step
+          if (!user.name && auth.name) {
+            try { await JBData.auth.updateProfile({ name: auth.name, ...(auth.phone ? { phone: auth.phone } : {}) }); toast(`Welcome to JB Sports, ${auth.name.split(" ")[0]}! 🎉`); } catch {}
+          }
+          auth.name = auth.phone = "";
+          signedIn(JBData.user() || user, isNew);
           render(location.hash.match(/^#\/account\/([\w-]+)/)?.[1] || "overview"); // a new account goes on to the name step
         } catch (err) {
           busy(form, false);

@@ -490,8 +490,12 @@
                 <div class="paymethod__panel" data-panel="cod" hidden>
                   <p class="muted">Keep the exact amount ready. Our delivery partner also accepts UPI on delivery.</p>
                 </div>
+
+                <!-- the design's card and net banking options; they switch on with the payment gateway (Razorpay) -->
+                <label class="paymethod is-soon" aria-disabled="true"><input type="radio" name="method" value="card" disabled><span class="paymethod__head"><span class="paymethod__icon">💳</span><strong>Credit / Debit card</strong><small>Visa, Mastercard, RuPay, Amex</small></span><span class="paymethod__soon">Coming soon</span></label>
+                <label class="paymethod is-soon" aria-disabled="true"><input type="radio" name="method" value="netbanking" disabled><span class="paymethod__head"><span class="paymethod__icon">🏦</span><strong>Net banking</strong><small>All major Indian banks</small></span><span class="paymethod__soon">Coming soon</span></label>
               </div>
-              <p class="demo-note">Cards and net banking are coming soon. UPI payments go straight to JB Sports' account.</p>
+              <p class="demo-note">🔒 UPI payments go straight to JB Sports' account. We never ask for your UPI PIN or card details.</p>
             </div>
             <button class="btn btn--accent btn--block btn--lg" type="submit" id="payBtn">Pay now</button>
           </form>
@@ -505,11 +509,17 @@
               <div class="upi-pay__amount"><small>Amount</small><b id="upiAmount"></b></div>
             </div>
             <a class="btn btn--accent btn--block btn--lg upi-pay__open" id="upiOpen" href="#">Open UPI app to pay</a>
+            <div class="upi-apps" id="upiApps" hidden>
+              <a class="upi-app" data-app="gpay" href="#">G Pay</a>
+              <a class="upi-app" data-app="phonepe" href="#">PhonePe</a>
+              <a class="upi-app" data-app="paytm" href="#">Paytm</a>
+              <a class="upi-app" data-app="bhim" href="#">BHIM</a>
+            </div>
             <div class="upi-pay__qr">
               <div class="upi-pay__code" id="upiQr" aria-label="UPI QR code"></div>
               <ol class="upi-pay__steps">
                 <li>Open any UPI app: GPay, PhonePe, Paytm, BHIM or your bank's app</li>
-                <li>Scan this code. The amount and order number are already filled in</li>
+                <li id="upiScanStep">Scan this code. The amount and order number are already filled in</li>
                 <li>Pay, then enter the 12-digit <b>UPI reference number</b> (UTR) below</li>
               </ol>
             </div>

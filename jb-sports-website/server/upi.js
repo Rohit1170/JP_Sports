@@ -17,32 +17,49 @@ const VPA_RE = /^[a-zA-Z0-9._-]{2,256}@[a-zA-Z][a-zA-Z0-9.-]{1,63}$/;
 const UTR_RE = /^\d{12}$/;
 const DEFAULT_HOLD_MINUTES = 120;
 
-// UPI settings are edited in Admin → Settings and saved in the store's settings
+/* Admin → Payments (the design's page) sets the UPI ID, the name shown and, optionally, an uploaded scanner (the
+   shop's own QR image). Like the homepage, they're edited in the draft and reach customers when published, so the
+   server reads the PUBLISHED copy (content.live.payments). The hold time stays in Admin → Settings. */
+const IMG_RE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
 function settings(d) {
-  const u = d.settings?.upi || {};
-  const id = clean(u.id, 100);
+  const p = d.content?.live?.payments || {}, u = d.settings?.upi || {};
+  const id = clean(p.upiId, 100), qrImg = typeof p.qrImg === "string" && p.qrImg.length < 4e6 && IMG_RE.test(p.qrImg) ? p.qrImg : "";
   return {
-    enabled: VPA_RE.test(id),
-    id,
-    name: clean(u.name, 50) || "JB Sports",
+    enabled: VPA_RE.test(id) || !!qrImg,
+    id: VPA_RE.test(id) ? id : "",
+    name: clean(p.payee, 50) || "JB Sports",
+    qrImg,
     holdMinutes: Math.min(1440, Math.max(1, Math.round(+u.holdMinutes || DEFAULT_HOLD_MINUTES))),
   };
+}
+// UPI details saved before the Payments page existed (Admin → Settings) carry over to it once
+function migrate(d) {
+  if (d.content.live.payments) return false;
+  const u = d.settings?.upi || {}, p = { upiId: VPA_RE.test(clean(u.id, 100)) ? clean(u.id, 100) : "", payee: clean(u.name, 50) || "JB Sports", qrImg: "" };
+  d.content.live.payments = { ...p };
+  d.content.draft.payments = d.content.draft.payments || { ...p };
+  return true;
 }
 
 // standard UPI deep link; apps lock the amount when "am" is given. No "tr"/"mc": those mark a merchant
 // account and make payments to a regular UPI ID fail in some apps.
 const payLink = (o) => `upi://pay?pa=${o.upi.id}&pn=${encodeURIComponent(o.upi.name)}&am=${o.total.toFixed(2)}&cu=INR&tn=${encodeURIComponent(`JB Sports order ${o.id}`)}`;
 
+let currentDb = () => null;
 async function payInfo(o) {
-  const link = payLink(o);
+  const link = o.upi.id ? payLink(o) : "";
+  // the uploaded scanner when there is one (customer types the amount), otherwise a QR with the amount filled in
+  const s = o.upi.scanner && currentDb() ? settings(currentDb()) : null, qrImg = s?.qrImg || "";
   return {
-    orderId: o.id, amount: o.total, payee: o.upi.name, upiId: o.upi.id, link,
-    qr: await QRCode.toString(link, { type: "svg", margin: 1, errorCorrectionLevel: "M", color: { dark: "#0a2540", light: "#ffffff" } }),
+    orderId: o.id, amount: o.total, payee: o.upi.name, upiId: o.upi.id, link, qrImg,
+    qr: !qrImg && link ? await QRCode.toString(link, { type: "svg", margin: 1, errorCorrectionLevel: "M", color: { dark: "#0a2540", light: "#ffffff" } }) : "",
     holdUntil: o.holdUntil, status: o.status, paymentStatus: o.paymentStatus, utr: o.utr || "",
   };
 }
 
 function mount(app, { db, store, log, currentUser }) {
+  currentDb = db;
+  if (migrate(db())) store.save();
   const restock = (o) => o.items.forEach((l) => { if (l.id in db().stock) db().stock[l.id] += l.qty; });
   const findOwned = (req, res, id, token) => {
     const o = db().orders.find((x) => x.id === clean(id, 30));

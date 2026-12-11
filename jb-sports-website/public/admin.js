@@ -25,28 +25,69 @@
   const slugify = (s) => s.toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
   const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
 
-  // not signed in: show only the password form; the server sends store data after sign-in
+  /* ---------- Admin sign-in (the design's screens; the server checks everything) ----------
+     First visit: set an email + password; a one-time recovery code is shown to save. After that: sign in.
+     Forgot: the recovery code resets the password (and issues a new code). The server keeps only salted hashes,
+     locks sign-in for 30 seconds after five wrong tries, and the store data only arrives after sign-in. */
+  const strength = (p) => [p.length >= 8, /[A-Z]/.test(p) && /[a-z]/.test(p), /\d/.test(p), /[^A-Za-z0-9]/.test(p) || p.length >= 14].filter(Boolean).length;
+  const pwRule = (p, p2) => p.length < 8 ? "Use at least 8 characters." : strength(p) < 3 ? "Mix upper and lower case, a number, and ideally a symbol." : p !== p2 ? "The two passwords don't match." : "";
+  function openGate() {
+    const gate = $("#gate"), forms = ["#authSetup", "#authLogin", "#authForgot", "#authCode"].map((s) => $(s));
+    const showForm = (f) => { forms.forEach((x) => (x.hidden = x !== f)); f.querySelector(".auth__err") && (f.querySelector(".auth__err").textContent = ""); setTimeout(() => f.querySelector("input")?.focus(), 50); };
+    const err = (f, m) => (f.querySelector(".auth__err").textContent = m);
+    const busy = (f, on) => { const b = f.querySelector('button[type="submit"]'); if (b) { b.disabled = on; b.style.opacity = on ? ".6" : ""; } };
+    const go = () => { gate.classList.add("is-leaving"); setTimeout(() => location.reload(), reduce ? 0 : 600); };
+    const post = async (url, body) => {
+      const r = await fetch(url, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(data.error || "Something went wrong. Try again.");
+      return data;
+    };
+    gate.hidden = false;
+    // show / hide password, live strength meter
+    $$(".auth__eye", gate).forEach((b) => (b.onclick = () => { const i = b.previousElementSibling, on = i.type === "password"; i.type = on ? "text" : "password"; b.classList.toggle("is-on", on); b.setAttribute("aria-label", on ? "Hide password" : "Show password"); }));
+    $$(".auth__meter", gate).forEach((m) => { const i = m.previousElementSibling.querySelector("input"); i.addEventListener("input", () => { const s = strength(i.value); m.style.setProperty("--s", i.value ? s : 0); m.style.setProperty("--c", ["#ef4444", "#ef4444", "#f59e0b", "#84cc16", "#22c55e"][s]); }); });
+    let issued = "";
+    const showCode = (code) => { issued = code; $("#codeOut").textContent = code; showForm($("#authCode")); };
+    $("#copyCode").onclick = () => { navigator.clipboard?.writeText(issued); $("#copyCode").textContent = "Copied ✓"; };
+    $("#codeDone").onclick = go;
+    $("#toForgot").onclick = () => showForm($("#authForgot"));
+    $("#toLogin").onclick = () => showForm($("#authLogin"));
+    const run = async (f, fn) => { busy(f, true); try { await fn(); } catch (e) { err(f, e.message); } finally { busy(f, false); } };
+
+    $("#authSetup").onsubmit = (e) => {
+      e.preventDefault(); const f = e.target, email = f.email.value.trim(), m = pwRule(f.pw.value, f.pw2.value);
+      if (!f.key.value) return err(f, "Enter the setup password (ADMIN_PASSWORD in the server's .env file).");
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return err(f, "Enter a valid email address.");
+      if (m) return err(f, m);
+      run(f, async () => { const { code } = await post("/api/admin/setup", { setupKey: f.key.value, email, password: f.pw.value }); f.reset(); showCode(code); });
+    };
+    $("#authLogin").onsubmit = (e) => {
+      e.preventDefault(); const f = e.target;
+      if (!f.email.value.trim() || !f.pw.value) return err(f, "Enter your email and password.");
+      run(f, async () => {
+        try { await post("/api/admin/login", { email: f.email.value.trim(), password: f.pw.value }); }
+        catch (ex) { f.pw.value = ""; f.pw.classList.add("is-bad"); setTimeout(() => f.pw.classList.remove("is-bad"), 1200); throw ex; }
+        try { localStorage.setItem("jb-admin-email", f.email.value.trim()); } catch {}
+        f.reset(); go();
+      });
+    };
+    $("#authForgot").onsubmit = (e) => {
+      e.preventDefault(); const f = e.target, m = pwRule(f.pw.value, f.pw2.value);
+      if (!f.code.value.trim()) return err(f, "Enter your recovery code.");
+      if (m) return err(f, m);
+      run(f, async () => { const { code } = await post("/api/admin/reset", { code: f.code.value, password: f.pw.value }); f.reset(); showCode(code); });   // a fresh code replaces the used one
+    };
+    if (window.JB_BOOT?.needsPassword) { forms.forEach((x) => (x.hidden = true)); $("#authNote").textContent = "Admin sign-in can't be set up yet. Add ADMIN_PASSWORD to the server's .env file and restart it."; return; }
+    if (window.JB_BOOT?.setup) return showForm($("#authSetup"));
+    showForm($("#authLogin"));
+    let last = ""; try { last = localStorage.getItem("jb-admin-email") || ""; } catch {}
+    if (last) { $("#authLogin").email.value = last; setTimeout(() => $("#authLogin").pw.focus(), 60); }
+  }
+
+  // not signed in: show only the sign-in screens; the server sends store data after sign-in
   if (!JBData.isAdmin) {
-    setTimeout(() => {
-      $("#boot").classList.add("is-gone");
-      $("#gate").hidden = false;
-      const form = $("#loginForm"), msg = $("#loginMsg");
-      if (window.JB_BOOT?.needsPassword) msg.textContent = "The admin password isn't set yet. Add ADMIN_PASSWORD to the server's .env file and restart it.";
-      setTimeout(() => form.elements.password.focus(), 50);
-      form.onsubmit = async (e) => {
-        e.preventDefault();
-        const btn = $("#enterAdmin");
-        btn.classList.add("is-busy"); msg.textContent = "";
-        try {
-          await JBData.login(form.elements.password.value);
-          $("#gate").classList.add("is-leaving");
-          setTimeout(() => location.reload(), reduce ? 0 : 500);
-        } catch (err) {
-          btn.classList.remove("is-busy");
-          msg.textContent = err.message; form.elements.password.select();
-        }
-      };
-    }, reduce ? 0 : 600);
+    setTimeout(() => { $("#boot").classList.add("is-gone"); openGate(); }, reduce ? 0 : 600);
     return;
   }
 
@@ -620,6 +661,75 @@
       mount(v) { enableDrag($("#secList", v)); },
     },
 
+    /* Payments: the UPI scanner customers scan at checkout. Upload a new one whenever the shop's QR changes, then Publish.
+       The server reads the published copy when a customer pays by UPI; you still confirm each payment in Orders. */
+    payments: {
+      title: "Payments", crumb: "Storefront",
+      render() {
+        const P = (draft().payments = { upiId: "", payee: "JB Sports", qrImg: "", ...(draft().payments || {}) });
+        const L = db.content.live?.payments || {}, same = (L.qrImg || "") === P.qrImg && (L.upiId || "") === P.upiId && (L.payee || "JB Sports") === P.payee;
+        const box = (src, empty) => src ? `<img src="${esc(src)}" alt="">` : `<span>${empty}</span>`;
+        const liveOn = !!(L.qrImg || UPI_RE.test(L.upiId || ""));
+        return `
+        <div class="page-head"><div><h2>Payments</h2><p>The scanner and UPI details customers see at checkout. Changes save to your draft. Press <b>Publish</b> (top right) to put them on the website.</p></div></div>
+        <div class="pay-grid">
+          <section class="card"><div class="card__head"><div><h3>Payment scanner</h3><small>Your shop's UPI QR. Got a new one from your bank or UPI app? Upload it here.</small></div></div>
+            <div class="scanfield scanfield--big">
+              <span class="scanfield__prev${P.qrImg ? "" : " is-empty"}">${box(P.qrImg, "No scanner uploaded yet")}</span>
+              <div class="scanfield__act">
+                <label class="btn btn--primary">${icon("upload")}${P.qrImg ? "Replace scanner" : "Upload scanner"}<input type="file" accept="image/*" id="payScan" hidden></label>
+                ${P.qrImg ? `<button type="button" class="btn btn--ghost" id="payScanDel">${icon("trash")}Remove scanner</button>` : ""}
+                <small class="muted">Use a clear photo or screenshot of the QR. Customers scan it and are told the exact amount to enter.</small>
+              </div>
+            </div>
+            ${same ? `<p class="pay-status pay-status--ok">${icon("check")}${liveOn ? "Customers see this at checkout" : "QR payments are off on the website"}</p>`
+              : (() => { const LP = { upiId: "", payee: "JB Sports", qrImg: "", ...L }, ch = [];
+                  if (P.qrImg !== LP.qrImg) ch.push(P.qrImg ? (LP.qrImg ? "Replaced payment scanner" : "Added payment scanner") : "Removed payment scanner");
+                  if (P.upiId !== LP.upiId || P.payee !== LP.payee) ch.push("Changed UPI details");
+                  return `<div class="changes changes--inline"><span class="changes__icon">${icon("edit")}</span><div class="changes__text"><b>${esc(ch.join(" · "))}</b><small>Not published yet. Customers still see the old one. Preview to check, then publish.</small></div>
+                    <button class="btn btn--sm btn--ghost" id="payDiscard">Discard</button><button class="btn btn--sm btn--ghost" data-act="open-preview">${icon("eye")}Preview</button><button class="btn btn--sm btn--accent" data-act="publish">${icon("publish")}Publish</button></div>`; })()}
+          </section>
+          <section class="card"><div class="card__head"><div><h3>UPI details</h3><small>Optional when a scanner is uploaded</small></div></div>
+            <div class="form-grid">
+              <label class="field"><span>Store UPI ID <em>(e.g. jbsports@okicici)</em></span><input data-pay="upiId" value="${esc(P.upiId)}" placeholder="name@bank" autocomplete="off" spellcheck="false"><small class="field__err" id="payIdErr"></small></label>
+              <label class="field"><span>Shop name shown at checkout</span><input data-pay="payee" value="${esc(P.payee)}" maxlength="40"></label>
+              <p class="muted small wide">With no scanner uploaded, the website makes a QR from this UPI ID with the amount already filled in. Leave both empty to turn QR payments off. Always check each order's 12-digit UTR in your bank or UPI app before you ship. How long unpaid orders are reserved is in <a href="#/settings">Settings</a>.</p>
+            </div>
+          </section>
+        </div>`;
+      },
+      mount(v) {
+        const P = draft().payments, save = debounce(() => commit("Saved to draft"), 500);
+
+        v.addEventListener("input", (e) => {
+          const k = e.target.dataset.pay; if (!k) return;
+          P[k] = e.target.value.trim();
+          if (k === "upiId") { const bad = P.upiId && !UPI_RE.test(P.upiId); $("#payIdErr", v).textContent = bad ? "Enter a UPI ID like name@bank" : ""; if (bad) return; }
+          save();
+        });
+        $("#payScan", v).addEventListener("change", async (e) => {
+          const f = e.target.files[0]; e.target.value = ""; if (!f) return;   // clear, so the same file can be picked again
+          let src; try { src = await qrImage(f); } catch (err) { toast(err.message, "error"); return; }
+          // nothing changes until the admin confirms the picture is the right QR
+          const ok = await confirmBox(P.qrImg ? "Replace the payment scanner?" : "Use this as your payment scanner?",
+            `<span class="scan-confirm"><img src="${src}" alt="The scanner you picked"></span>Customers will scan this at checkout. Make sure it's your shop's UPI QR and that it's sharp and complete.<br><small class="muted">${esc(f.name)}</small>`,
+            P.qrImg ? "Replace scanner" : "Save scanner");
+          if (!ok) { toast("Kept the current scanner. Nothing changed"); return; }
+          P.qrImg = src; commit("New scanner saved to draft. Press Publish to show it on the website", { label: "Preview", fn: () => openPreview() }) && rerender();
+        });
+        // Discard here only undoes the payment changes (anything else being edited stays in the draft)
+        $("#payDiscard", v)?.addEventListener("click", async () => {
+          if (!(await confirmBox("Discard the payment changes?", "The scanner and UPI details go back to what customers see on the website now.", "Discard", true))) return;
+          draft().payments = JSON.parse(JSON.stringify({ upiId: "", payee: "JB Sports", qrImg: "", ...(db.content.live?.payments || {}) }));
+          commit("Payment changes discarded") && rerender();
+        });
+        $("#payScanDel", v)?.addEventListener("click", async () => {
+          if (!(await confirmBox("Remove the payment scanner?", "Checkout will use a QR made from your UPI ID instead (or hide QR payments if that's empty).", "Remove", true))) return;
+          P.qrImg = ""; commit("Scanner removed from draft") && rerender();
+        });
+      },
+    },
+
     coupons: {
       title: "Coupons", crumb: "Storefront",
       render() {
@@ -685,6 +795,7 @@
       render() {
         const d = draft(), H = homeD();
         d.whatsapp = d.whatsapp || { enabled: true, number: "", message: "" };
+        d.payments = { upiId: "", payee: "JB Sports", qrImg: "", ...(d.payments || {}) };
         // fields write straight to the draft through their data-k path
         const F = (k, label, o = {}) => { const val = getPath(k) ?? ""; return `<label class="field${o.wide ? " wide" : ""}"><span>${label}</span>${o.area ? `<textarea data-k="${k}" rows="${o.rows || 2}"${o.max ? ` maxlength="${o.max}"` : ""}>${esc(val)}</textarea>` : `<input data-k="${k}" value="${esc(val)}"${o.max ? ` maxlength="${o.max}"` : ""}${o.ph ? ` placeholder="${esc(o.ph)}"` : ""}${o.list ? ` list="${o.list}"` : ""}${o.type ? ` type="${o.type}"` : ""}>`}</label>`; };
         const IMG = (k, label = "Photo") => { const val = getPath(k) || ""; return `<div class="field wide"><span>${label}</span><div class="imgfield">
@@ -770,7 +881,7 @@
       title: "Settings", crumb: "System",
       render() {
         const bytes = JBData.dataBytes();
-        const upiSet = db.settings?.upi || {}, upiOn = UPI_RE.test(upiSet.id || "");
+        const upiSet = db.settings?.upi || {}, LP = db.content.live?.payments || {}, upiOn = !!LP.qrImg || UPI_RE.test(LP.upiId || "");
         const demo = db.orders.filter((o) => o.demo).length;
         return `<div class="page-head"><div><h2>Settings</h2><p>Appearance, data and backups</p></div></div>
         <div class="grid-2">
@@ -783,14 +894,12 @@
               <p class="muted" style="margin-top:12px;font-size:13px">Saved to your draft. Preview it, then Publish to switch the live store.</p></div>
             <div class="card"><div class="card__head"><h3>Admin appearance</h3></div>
               <div class="seg" id="themeSeg"><button data-t="dark" class="${html.dataset.theme === "dark" ? "is-on" : ""}">Dark</button><button data-t="light" class="${html.dataset.theme === "light" ? "is-on" : ""}">Light</button></div></div>
-            <div class="card"><div class="card__head"><div><h3>UPI payments</h3><small>Customers pay straight to this UPI ID by QR or their UPI app. You confirm each payment in Orders.</small></div>${upiOn ? `<span class="chip chip--green">On</span>` : `<span class="chip">Off: cash on delivery only</span>`}</div>
+            <div class="card"><div class="card__head"><div><h3>UPI payments</h3><small>The scanner and UPI ID are set on the <a href="#/payments">Payments</a> page. You confirm each payment in Orders.</small></div>${upiOn ? `<span class="chip chip--green">On</span>` : `<span class="chip">Off: cash on delivery only</span>`}</div>
               <form id="upiForm" class="form-grid" novalidate>
-                <label class="field wide"><span>UPI ID <em>use a business UPI ID</em></span><input name="id" value="${esc(upiSet.id || "")}" placeholder="jbsports@hdfcbank" autocomplete="off" spellcheck="false"></label>
-                <label class="field"><span>Name customers see</span><input name="name" value="${esc(upiSet.name || "JB Sports")}" maxlength="50"></label>
                 <label class="field"><span>Reserve unpaid orders for</span><select name="hold">${[[30, "30 minutes"], [60, "1 hour"], [120, "2 hours"], [240, "4 hours"], [720, "12 hours"], [1440, "24 hours"]].map(([m, l]) => `<option value="${m}" ${(+upiSet.holdMinutes || 120) === m ? "selected" : ""}>${l}</option>`).join("")}</select></label>
-                <div class="wide" style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn--primary">${icon("check")}Save UPI settings</button>${upiOn ? `<button type="button" class="btn btn--ghost" id="upiOff">Turn UPI off</button>` : ""}</div>
+                <div class="wide" style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn btn--ghost" href="#/payments">${icon("payments")}Open Payments</a></div>
               </form>
-              <p class="muted" style="margin-top:12px;font-size:13px">Applies to new orders straight away, without publishing. Test it once by paying yourself a small amount.</p></div>
+              <p class="muted" style="margin-top:12px;font-size:13px">The hold time applies to new orders straight away. Test UPI once by paying yourself a small amount.</p></div>
             <div class="card"><div class="card__head"><div><h3>Demo data</h3><small>${demo} sample orders help fill the dashboard</small></div></div>
               <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn--ghost" data-act="clear-demo" ${demo ? "" : "disabled"}>${icon("trash")}Clear demo orders</button><button class="btn btn--danger" data-act="reset-store">${icon("undo")}Reset store to starter data</button></div></div>
             <div class="card"><div class="card__head"><div><h3>Backup</h3><small>Download everything as a file, or restore one</small></div></div>
@@ -809,22 +918,12 @@
         requestAnimationFrame(() => requestAnimationFrame(() => $$(".meter span", v).forEach((s) => (s.style.width = s.dataset.w + "%"))));
         $("#themeSeg", v).onclick = (e) => { const b = e.target.closest("button"); if (b) setTheme(b.dataset.t); };
         const upiForm = $("#upiForm", v);
-        upiForm.onsubmit = (e) => {
-          e.preventDefault();
-          clearErrs(upiForm);
-          const f = upiForm.elements, id = f.id.value.trim(), name = f.name.value.trim();
-          if (!UPI_RE.test(id)) return fieldErr(upiForm, "id", "Enter a UPI ID like name@bank");
-          if (name.length < 2) return fieldErr(upiForm, "name", "Enter the name customers should see");
-          db.settings = { ...(db.settings || {}), upi: { id, name, holdMinutes: +f.hold.value } };
-          JBData.log(db, `UPI payments set to ${id}`);
-          commit(`UPI payments on: customers now pay to ${esc(id)}`) && rerender();
+        upiForm.onsubmit = (e) => e.preventDefault();
+        upiForm.elements.hold.onchange = (e) => {
+          db.settings = { ...(db.settings || {}), upi: { ...(db.settings?.upi || {}), holdMinutes: +e.target.value } };
+          JBData.log(db, `Unpaid UPI orders now reserved for ${e.target.selectedOptions[0].textContent}`);
+          commit("Hold time saved");
         };
-        $("#upiOff", v)?.addEventListener("click", async () => {
-          if (!(await confirmBox("Turn UPI payments off?", "Customers will only see cash on delivery. Orders already waiting for payment aren't affected.", "Turn off", true))) return;
-          db.settings = { ...(db.settings || {}), upi: { ...(db.settings?.upi || {}), id: "" } };
-          JBData.log(db, "UPI payments turned off");
-          commit("UPI payments are off") && rerender();
-        });
         $("#importFile", v).onchange = async (e) => {
           const file = e.target.files[0]; if (!file) return;
           try {
@@ -842,7 +941,7 @@
     ["Overview"], ["dashboard", "Dashboard"], ["orders", "Orders"],
     ["Catalogue"], ["products", "Products"], ["categories", "Categories"],
     ["Marketing"], ["schemes", "Offer schemes"],
-    ["Storefront"], ["sections", "Homepage"], ["coupons", "Coupons"],   // "Page content" opens from each homepage block's Edit button
+    ["Storefront"], ["sections", "Homepage"], ["payments", "Payments"], ["coupons", "Coupons"],   // "Page content" opens from each homepage block's Edit button
     ["People"], ["customers", "Customers"], ["System"], ["settings", "Settings"],
   ];
 
@@ -1441,7 +1540,7 @@
         ${pending ? `<div class="paycheck${o.paymentStatus === "submitted" ? " is-due" : ""}">${o.paymentStatus === "submitted"
           ? `<b>Open your bank or UPI business app and find a payment of <span class="mono">${inr(o.total)}</span> with reference <span class="mono">${esc(o.utr)}</span>.</b><span>Only confirm when you see the money in your account. Never trust a screenshot.</span>`
           : `<b>The customer hasn't sent a payment reference yet.</b><span>The order cancels itself at ${new Date(o.holdUntil).toLocaleString("en-IN", { hour: "numeric", minute: "2-digit", day: "numeric", month: "short" })} if nothing arrives. You can still confirm it if you can see the payment.</span>`}</div>` : ""}
-        <dl class="kv"><dt>Status</dt><dd>${esc(PAY_LABEL[o.paymentStatus] || o.paymentStatus || "—")}</dd><dt>Reference (UTR)</dt><dd class="mono">${esc(o.utr || "—")}</dd><dt>Paid to</dt><dd class="mono">${esc(o.upi?.id || "—")}</dd>${o.paidAt ? `<dt>Confirmed</dt><dd>${fmtDate(o.paidAt)} · ${fmtTime(o.paidAt)}</dd>` : ""}</dl></div>`;
+        <dl class="kv"><dt>Status</dt><dd>${esc(PAY_LABEL[o.paymentStatus] || o.paymentStatus || "—")}</dd><dt>Reference (UTR)</dt><dd class="mono">${esc(o.utr || "—")}</dd><dt>Paid to</dt><dd class="mono">${esc(o.upi?.id || (o.upi?.scanner ? "Shop scanner" : "—"))}</dd>${o.paidAt ? `<dt>Confirmed</dt><dd>${fmtDate(o.paidAt)} · ${fmtTime(o.paidAt)}</dd>` : ""}</dl></div>`;
     openDrawer({
       title: `Order #${o.id}`,
       body: `<div class="form-section"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px">${statusPill(o.status)}<small class="muted">${fmtDate(o.date)} · ${fmtTime(o.date)}${o.demo ? " · demo order" : ""}</small></div>

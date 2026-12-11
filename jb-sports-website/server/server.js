@@ -8,11 +8,12 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const express = require("express");
-const { config, clean, same, cookies, setCookie, UserError, limited, hits } = require("./config");
+const { config, clean, same, cookies, setCookie, UserError, limited, hits, EMAIL_RE } = require("./config");
 require("./db"); // opens the database and applies migrations before anything else runs
 const store = require("./store");
 const { auth, account, currentUser, publicUser } = require("./auth");
 const mailer = require("./mailer");
+const adminAuth = require("./adminauth");
 const upi = require("./upi");
 const Seed = require("../public/seed.js");
 
@@ -37,10 +38,10 @@ const log = (msg, type = "info") => {
   d.activity = d.activity.slice(0, 60);
 };
 
-/* ---------- Admin session (signed cookie; changing ADMIN_PASSWORD signs everyone out) ---------- */
-const sign = (v) => crypto.createHmac("sha256", config.SECRET + ADMIN_PASSWORD).update(v).digest("base64url");
+/* ---------- Admin session (signed cookie; a new admin password signs everyone out) ---------- */
+const sign = (v) => crypto.createHmac("sha256", config.SECRET + adminAuth.sessionKey()).update(v).digest("base64url");
 function isAdmin(req) {
-  if (!ADMIN_PASSWORD) return false;
+  if (!adminAuth.isSetUp()) return false;
   const [exp, mac] = (cookies(req).jb_admin || "").split(".");
   return !!exp && !!mac && same(sign(exp), mac) && +exp > Date.now();
 }
@@ -72,7 +73,8 @@ app.use(express.json({ limit: "25mb" }));
 /* ---------- Pages: the server puts the starting data into the HTML ---------- */
 const UNSAFE = new RegExp("[<" + String.fromCharCode(0x2028, 0x2029) + "]", "g"); // characters that could end a <script> early
 const safeJSON = (v) => JSON.stringify(v).replace(UNSAFE, (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
-const publicContent = (c) => ({ ...c, coupons: [] }); // coupon codes are checked by the server, never listed
+// coupon codes are checked by the server, never listed; payment details reach a customer only with their own order
+const publicContent = (c) => ({ ...c, coupons: [], payments: undefined });
 function page(file, bootData) {
   return (req, res) => {
     const html = fs.readFileSync(path.join(PUBLIC, file), "utf8")
@@ -87,7 +89,7 @@ const storeBoot = (req) => {
   const u = upi.settings(d);
   return { admin: false, user: publicUser(currentUser(req)), payments: { upi: u.enabled, holdMinutes: u.holdMinutes }, db: { content: { live, draft }, stock: d.stock } };
 };
-const adminBoot = (req) => (isAdmin(req) ? { admin: true, db: db(), incomingRev: db().incomingRev } : { admin: false, needsPassword: !ADMIN_PASSWORD });
+const adminBoot = (req) => (isAdmin(req) ? { admin: true, db: db(), incomingRev: db().incomingRev } : { admin: false, setup: !adminAuth.isSetUp(), needsPassword: !adminAuth.isSetUp() && !ADMIN_PASSWORD });
 app.get(["/", "/index.html"], page("index.html", storeBoot));
 app.get("/admin.html", page("admin.html", adminBoot));
 app.get("/admin", (req, res) => res.redirect("/admin.html"));
@@ -180,7 +182,7 @@ function createOrder(body, user) {
     payment: method,
     ...(method === "upi"
       // not an order to pack until the payment is confirmed; its stock is held until holdUntil
-      ? { status: "pending", method: "UPI", paymentStatus: "awaiting", upi: { id: upiSet.id, name: upiSet.name }, holdUntil: new Date(now + upiSet.holdMinutes * 60e3).toISOString() }
+      ? { status: "pending", method: "UPI", paymentStatus: "awaiting", upi: { id: upiSet.id, name: upiSet.name, scanner: !!upiSet.qrImg }, holdUntil: new Date(now + upiSet.holdMinutes * 60e3).toISOString() }
       : { status: "placed", method: "Cash on delivery", paymentStatus: "due on delivery" }),
   };
   d.orders.unshift(order);
@@ -231,14 +233,34 @@ app.post("/api/orders/track", (req, res) => {
 });
 
 /* ---------- Admin API ---------- */
-app.post("/api/admin/login", (req, res) => {
-  if (!ADMIN_PASSWORD) return res.status(503).json({ error: "Set ADMIN_PASSWORD in the server's .env file, then restart the server." });
-  if (limited("l" + req.ip, 8, 15 * 60e3)) return res.status(429).json({ error: "Too many attempts. Try again in 15 minutes." });
-  const hash = (s) => crypto.createHash("sha256").update(String(s)).digest();
-  if (!crypto.timingSafeEqual(hash(req.body?.password), hash(ADMIN_PASSWORD))) return res.status(401).json({ error: "Wrong password" });
+// sign-in as in the design: first-time setup (needs ADMIN_PASSWORD from .env), email + password, reset with the recovery code
+const authReply = (req, res, r, okStatus = 200) => {
+  if (r.error) return res.status(r.status || 400).json({ error: r.error });
   hits.delete("l" + req.ip);
   setSession(req, res, true);
-  res.json({ ok: true });
+  res.status(okStatus).json(r.code ? { ok: true, code: r.code } : { ok: true });
+};
+const authLimited = (req, res) => {
+  if (!limited("l" + req.ip, 10, 15 * 60e3)) return false;
+  res.status(429).json({ error: "Too many attempts. Try again in 15 minutes." });
+  return true;
+};
+app.post("/api/admin/setup", (req, res) => {
+  if (authLimited(req, res)) return;
+  const email = clean(req.body?.email, 120), pw = String(req.body?.password || "");
+  if (!EMAIL_RE.test(email)) return res.status(400).json({ error: "Enter a valid email address." });
+  const rule = adminAuth.pwRule(pw); if (rule) return res.status(400).json({ error: rule });
+  authReply(req, res, adminAuth.setup(email, pw, req.body?.setupKey || ""), 201);
+});
+app.post("/api/admin/login", (req, res) => {
+  if (authLimited(req, res)) return;
+  authReply(req, res, adminAuth.login(clean(req.body?.email, 120), String(req.body?.password || "").slice(0, 200)));
+});
+app.post("/api/admin/reset", (req, res) => {
+  if (authLimited(req, res)) return;
+  const pw = String(req.body?.password || ""), rule = adminAuth.pwRule(pw);
+  if (rule) return res.status(400).json({ error: rule });
+  authReply(req, res, adminAuth.reset(clean(req.body?.code, 40), pw));
 });
 app.post("/api/admin/logout", (req, res) => { setSession(req, res, false); res.json({ ok: true }); });
 app.use("/api/admin", (req, res, next) => (isAdmin(req) ? next() : res.status(401).json({ error: "Please sign in again" })));
@@ -299,7 +321,7 @@ app.use((err, req, res, next) => {
 
 const server = app.listen(PORT, () => {
   console.log(`JB Sports is running: http://localhost:${PORT}  (admin: http://localhost:${PORT}/admin.html)`);
-  if (!ADMIN_PASSWORD) console.warn("! ADMIN_PASSWORD is not set, so nobody can sign in to the admin panel. Add it to .env.");
+  if (!adminAuth.isSetUp() && !ADMIN_PASSWORD) console.warn("! ADMIN_PASSWORD is not set, so the admin sign-in can't be set up. Add it to .env.");
   if (!mailer.enabled) console.warn("! Email isn't set up (SMTP_HOST in .env), so sign-in codes are printed here instead of emailed.");
 });
 const stop = () => { store.flush(); server.close(() => process.exit(0)); setTimeout(() => process.exit(0), 2000).unref(); };

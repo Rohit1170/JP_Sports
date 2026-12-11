@@ -21,18 +21,57 @@
     <div class="boot__bar"><span></span></div>
   </div>
 
-  <!-- Sign-in: the password is checked by the server (ADMIN_PASSWORD in .env) -->
+  <!-- Sign-in: set an email + password the first time, sign in after that, reset with the recovery code if it's forgotten.
+       Everything is checked by the server (admin-auth in server/adminauth.js); only salted hashes are stored there. -->
   <section class="gate" id="gate" hidden>
     <div class="gate__glow" aria-hidden="true"></div>
-    <form class="gate__card" id="loginForm" novalidate>
+    <div class="gate__card">
       <img src="images/emblem-dark.png" alt="" class="gate__logo">
       <h1>JB Sports <span>Admin</span></h1>
-      <p>Manage products, sections, orders and everything your customers see.</p>
-      <label class="field" style="text-align:left;margin-bottom:16px"><span style="color:#93a1b3">Admin password</span>
-        <input type="password" name="password" autocomplete="current-password" required style="background:#121a27;border-color:rgba(255,255,255,.13);color:#e8edf4"></label>
-      <button class="btn btn--primary btn--lg" id="enterAdmin">Sign in <span aria-hidden="true">→</span></button>
-      <small id="loginMsg" role="alert"></small>
-    </form>
+
+      <!-- first time: create the admin sign-in (needs the setup password from the server's .env) -->
+      <form class="auth" id="authSetup" hidden novalidate>
+        <p>Set up the admin sign-in for this store.</p>
+        <label class="auth__f"><span>Setup password (from the server)</span><span class="auth__pw"><input type="password" name="key" autocomplete="off" required><button type="button" class="auth__eye" aria-label="Show password">👁</button></span></label>
+        <label class="auth__f"><span>Admin email</span><input type="email" name="email" autocomplete="username" required></label>
+        <label class="auth__f"><span>Password</span><span class="auth__pw"><input type="password" name="pw" autocomplete="new-password" minlength="8" required><button type="button" class="auth__eye" aria-label="Show password">👁</button></span></label>
+        <div class="auth__meter" aria-hidden="true"><i></i></div>
+        <label class="auth__f"><span>Confirm password</span><input type="password" name="pw2" autocomplete="new-password" required></label>
+        <p class="auth__err" role="alert"></p>
+        <button class="btn btn--primary btn--lg" type="submit">Create admin sign-in <span aria-hidden="true">→</span></button>
+      </form>
+
+      <!-- sign in -->
+      <form class="auth" id="authLogin" hidden novalidate>
+        <p>Sign in to manage products, orders and the homepage.</p>
+        <label class="auth__f"><span>Email</span><input type="email" name="email" autocomplete="username" required></label>
+        <label class="auth__f"><span>Password</span><span class="auth__pw"><input type="password" name="pw" autocomplete="current-password" required><button type="button" class="auth__eye" aria-label="Show password">👁</button></span></label>
+        <p class="auth__err" role="alert"></p>
+        <button class="btn btn--primary btn--lg" type="submit">Sign in <span aria-hidden="true">→</span></button>
+        <button type="button" class="auth__link" id="toForgot">Forgot password?</button>
+      </form>
+
+      <!-- forgot: reset with the recovery code -->
+      <form class="auth" id="authForgot" hidden novalidate>
+        <p>Enter the recovery code you saved when the sign-in was set up, then choose a new password.</p>
+        <label class="auth__f"><span>Recovery code</span><input name="code" placeholder="XXXX-XXXX-XXXX" autocomplete="one-time-code" spellcheck="false" required></label>
+        <label class="auth__f"><span>New password</span><span class="auth__pw"><input type="password" name="pw" autocomplete="new-password" minlength="8" required><button type="button" class="auth__eye" aria-label="Show password">👁</button></span></label>
+        <div class="auth__meter" aria-hidden="true"><i></i></div>
+        <label class="auth__f"><span>Confirm new password</span><input type="password" name="pw2" autocomplete="new-password" required></label>
+        <p class="auth__err" role="alert"></p>
+        <button class="btn btn--primary btn--lg" type="submit">Reset password <span aria-hidden="true">→</span></button>
+        <button type="button" class="auth__link" id="toLogin">← Back to sign in</button>
+      </form>
+
+      <!-- shown once: the recovery code -->
+      <div class="auth" id="authCode" hidden>
+        <p>Save this recovery code somewhere safe. It's the only way to reset the password, and it won't be shown again.</p>
+        <div class="auth__code" id="codeOut"></div>
+        <button type="button" class="btn btn--ghost" id="copyCode">Copy code</button>
+        <button type="button" class="btn btn--primary btn--lg" id="codeDone">I've saved it, open the admin <span aria-hidden="true">→</span></button>
+      </div>
+      <small id="authNote">Signed in on this device for 12 hours.</small>
+    </div>
   </section>
 
   <div class="app" id="app" hidden>

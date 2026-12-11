@@ -394,12 +394,24 @@ function showUpiPay(pay, { keepCart = false } = {}) {
   order.pay = pay; order.resumed = keepCart;
   $("#upiPayee").textContent = pay.payee;
   $("#upiId").textContent = pay.upiId;
+  $(".upi-pay__id").hidden = !pay.upiId; // scanner only, no UPI ID to copy
   $("#upiAmount").textContent = inr(pay.amount);
-  $("#upiQr").innerHTML = pay.qr; // SVG made by our server
+  // the shop's uploaded scanner (Admin → Payments), or the server's QR with the amount filled in
+  const qr = $("#upiQr");
+  qr.replaceChildren();
+  if (pay.qrImg) { const img = new Image(); img.src = pay.qrImg; img.alt = "JB Sports UPI scanner"; qr.append(img); }
+  else qr.innerHTML = pay.qr; // SVG made by our server
+  $("#upiScanStep").innerHTML = pay.qrImg
+    ? `Scan this code, enter <b>${inr(pay.amount)}</b> as the amount, and add <b>${esc(pay.orderId)}</b> in the note if your app allows`
+    : "Scan this code. The amount and order number are already filled in";
   const open = $("#upiOpen");
-  open.href = pay.link;
-  open.hidden = !isPhone; // on a computer, scanning the QR with a phone is the way
-  $(".upi-pay__qr").classList.toggle("is-secondary", isPhone);
+  open.href = pay.link || "#";
+  open.hidden = !isPhone || !pay.link; // on a computer, scanning the QR with a phone is the way
+  // the design's app buttons: the same payment, opened straight in that app (BHIM takes the standard UPI link)
+  const q = (pay.link || "").split("?")[1] || "", APPS = { gpay: "tez://upi/pay?", phonepe: "phonepe://pay?", paytm: "paytmmp://pay?", bhim: "upi://pay?" };
+  $("#upiApps").hidden = open.hidden;
+  $$("#upiApps [data-app]").forEach((a) => (a.href = APPS[a.dataset.app] + q));
+  $(".upi-pay__qr").classList.toggle("is-secondary", isPhone && !!pay.link);
   $("#utrForm").reset(); showErrors($("#utrForm"), {});
   clearInterval(upiTimer);
   const tick = () => {
