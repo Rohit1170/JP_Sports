@@ -1160,13 +1160,17 @@
         const waNum = () => { const d = waForm.elements.wa.value.replace(/\D/g, ""); return d.length === 10 ? "91" + d : d; };
         const waPaint = () => ($("#waCheck", v).href = `https://wa.me/${waNum()}`);
         waPaint(); waForm.elements.wa.addEventListener("input", waPaint);
-        waForm.onsubmit = (e) => {
+        waForm.onsubmit = async (e) => {
           e.preventDefault(); clearErrs(waForm);
           const n = waNum();
           if (!/^91[6-9]\d{9}$/.test(n)) return fieldErr(waForm, "wa", "Enter a 10-digit Indian mobile number");
           [live(), draft()].forEach((c) => (c.whatsapp = { enabled: true, message: "Hi JB Sports! I have a question about…", ...(c.whatsapp || {}), number: n }));
           JBData.log(db, `WhatsApp number changed to +${n}`);
-          commit(`WhatsApp number saved: +${n}. It's on the website now`) && rerender();
+          if (!commit()) return;
+          rerender();
+          // only say it's on the website once the server has it
+          if (await JBData.synced()) toast(`WhatsApp number saved: +${n}. It's on the website now`, "ok", { label: "Check it", fn: () => open(`https://wa.me/${n}`, "_blank", "noopener") });
+          else toast("The new WhatsApp number didn't save. Check your connection and press Save number again.", "error");
         };
         const upiForm = $("#upiForm", v);
         upiForm.onsubmit = (e) => e.preventDefault();

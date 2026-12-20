@@ -197,6 +197,8 @@
       if (failedBase) { db.content.live = before; return false; } // still unpublished, so Publish stays available
       return true;
     },
+    // resolves true once every save so far has reached the server, false if the last one failed
+    async synced() { await queue; return !failedBase; },
     // a photo is saved on the server as a file; the store keeps only the address it returns
     async uploadPhoto(dataUrl) { return (await api("/api/admin/photos", { method: "POST", body: { data: dataUrl } })).url; },
     discard(db) { db.content.draft = clone(db.content.live); log(db, "Discarded unpublished changes"); save(db); },
