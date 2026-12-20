@@ -251,6 +251,30 @@ app.post("/api/orders/track", (req, res) => {
   res.json({ order: forCustomer(o) });
 });
 
+/* Customer cancels their own order before it ships. Only the customer who placed it (signed in, or the browser
+   that placed it) can. Items go back into stock; an order already paid by UPI is marked "refund due" for the admin. */
+const CANCELLABLE = ["pending", "placed", "packed"];
+app.post("/api/orders/cancel", (req, res) => {
+  if (limited("x" + req.ip, 20, 10 * 60e3)) return res.status(429).json({ error: "Too many tries. Please wait a few minutes." });
+  const d = db(), user = currentUser(req, res), token = req.body?.token;
+  const o = d.orders.find((x) => x.id === clean(req.body?.id, 30));
+  const mine = o && ((token && o.token && same(o.token, String(token)))
+    || (user && (o.userId === user.public_id || (o.customer.email || "").toLowerCase() === user.email.toLowerCase())));
+  if (!mine) return res.status(404).json({ error: "We couldn't find that order on your account." });
+  if (o.status === "cancelled") return res.status(409).json({ error: "This order is already cancelled.", order: forCustomer(o) });
+  if (!CANCELLABLE.includes(o.status)) return res.status(409).json({ error: o.status === "delivered" ? "This order has been delivered, so it can't be cancelled. Message us on WhatsApp about a return." : "This order has already shipped, so it can't be cancelled here. Message us on WhatsApp and we'll help." });
+  const now = new Date().toISOString(), reason = clean(req.body?.reason, 200);
+  // paid: the money must go back; "submitted": the customer says they paid, so the admin checks the bank and refunds
+  const paymentStatus = o.paymentStatus === "paid" ? "refund due" : o.paymentStatus === "submitted" ? "refund check" : "cancelled";
+  Object.assign(o, { status: "cancelled", paymentStatus, cancelledBy: "customer", cancelReason: reason, cancelledAt: now, history: { placed: o.date, ...(o.history || {}), cancelled: now } });
+  Stock.restock(d.stock, o.items);
+  d.incomingRev++; // the admin panel reloads and sees it
+  log(`Order #${o.id} cancelled by the customer${reason ? ` (${reason})` : ""}${paymentStatus === "refund due" ? `: refund ${inr(o.total)} due` : paymentStatus === "refund check" ? ": check the UPI payment and refund it" : ""}`, "cancel");
+  store.save();
+  const stock = Object.fromEntries(o.items.flatMap((l) => [l.id, `${l.id}::${l.size}`]).filter((k) => k in d.stock).map((k) => [k, d.stock[k]]));
+  res.json({ order: forCustomer(o), stock });
+});
+
 /* ---------- Admin API ---------- */
 // sign-in as in the design: first-time setup (needs ADMIN_PASSWORD from .env), email + password, reset with the recovery code
 const authReply = (req, res, r, okStatus = 200) => {
@@ -376,6 +400,7 @@ app.put("/api/admin/db", (req, res) => {
     const ship = { courier: clean(x.courier, 40), awb: clean(x.awb, 40), trackUrl: /^https?:\/\//i.test(clean(x.trackUrl, 300)) ? clean(x.trackUrl, 300) : "" };
     if (ship.courier !== (o.courier || "") || ship.awb !== (o.awb || "") || ship.trackUrl !== (o.trackUrl || "")) o = { ...o, ...ship };
     if (!STATUSES.includes(x.status) || x.status === o.status) return o;
+    if (o.status === "cancelled") return o; // cancelled is final: an older admin copy can't bring the order back to life
     // unpaid UPI orders only move through the payment endpoints (confirm / reject); the admin may still cancel them
     if (o.status === "pending") return x.status === "cancelled" ? stamp({ ...o, status: "cancelled", paymentStatus: "cancelled" }, "cancelled") : o;
     return stamp({ ...o, status: x.status }, x.status);

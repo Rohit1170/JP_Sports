@@ -1835,7 +1835,7 @@
     const next = !pending && o.status !== "cancelled" && idx < STATUSES.length - 1 ? STATUSES[idx + 1] : null;
     const c = o.customer;
     // UPI to our own account: the admin checks the bank/UPI app for this amount + reference, then confirms
-    const PAY_LABEL = { awaiting: "Not paid yet", submitted: "Customer says paid: check your bank", paid: "Paid (confirmed)", "not received": "Not received", expired: "Not paid in time", cancelled: "Cancelled" };
+    const PAY_LABEL = { "refund due": "Paid: refund due (cancelled by the customer)", "refund check": "Customer said paid, then cancelled: check your bank and refund", awaiting: "Not paid yet", submitted: "Customer says paid: check your bank", paid: "Paid (confirmed)", "not received": "Not received", expired: "Not paid in time", cancelled: "Cancelled" };
     const upiBox = o.payment !== "upi" ? "" : `<div class="form-section"><h3>UPI payment</h3>
         ${pending ? `<div class="paycheck${o.paymentStatus === "submitted" ? " is-due" : ""}">${o.paymentStatus === "submitted"
           ? `<b>Open your bank or UPI business app and find a payment of <span class="mono">${inr(o.total)}</span> with reference <span class="mono">${esc(o.utr)}</span>.</b><span>Only confirm when you see the money in your account. Never trust a screenshot.</span>`
@@ -1844,6 +1844,7 @@
     openDrawer({
       title: `Order #${o.id}`,
       body: `<div class="form-section"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px">${statusPill(o.status)}<small class="muted">${fmtDate(o.date)} · ${fmtTime(o.date)}${o.demo ? " · demo order" : ""}</small></div>
+          ${o.cancelledBy === "customer" ? `<p class="muted small" style="margin:10px 0 0">Cancelled by the customer${o.cancelledAt ? ` on ${fmtDate(o.cancelledAt)} at ${fmtTime(o.cancelledAt)}` : ""}${o.cancelReason ? `: “${esc(o.cancelReason)}”` : ""}${o.paymentStatus === "refund due" ? `. <b style="color:var(--danger)">Refund ${inr(o.total)} to the customer.</b>` : o.paymentStatus === "refund check" ? `. <b style="color:var(--danger)">They said they paid: check your bank and refund it.</b>` : ""}</p>` : ""}
           ${o.status === "cancelled" || pending ? "" : `<div class="flow">${STATUSES.map((s, i) => `<span class="${i <= idx ? "is-done" : ""}">${s[0].toUpperCase() + s.slice(1)}</span>`).join("")}</div>`}</div>
         <div class="form-section"><h3>Items</h3><div class="order-items">${o.items.map((l) => { const p = productById(l.id); return `<div class="order-item">${thumb(p ? productImg(p) : "", l.name)}<div><b>${esc(l.name)}</b><small class="muted" style="display:block">${l.size ? `Size ${esc(l.size)} · ` : ""}Qty ${l.qty} × ${inr(l.price)}</small></div><b class="mono">${inr(l.price * l.qty)}</b></div>`; }).join("")}</div></div>
         <div class="form-section"><h3>Payment</h3><dl class="kv"><dt>Subtotal</dt><dd class="mono">${inr(o.subtotal)}</dd>${o.discount ? `<dt>Coupon ${esc(o.coupon)}</dt><dd class="mono" style="color:var(--ok)">−${inr(o.discount)}</dd>` : ""}<dt>Delivery${o.speed === "express" ? " (express)" : o.speed === "local" ? " (quick)" : ""}</dt><dd class="mono">${o.shipping ? inr(o.shipping) : "Free"}</dd><dt class="total">Total</dt><dd class="total mono">${inr(o.total)}</dd><dt>Method</dt><dd>${esc(o.method)}</dd></dl></div>

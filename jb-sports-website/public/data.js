@@ -155,6 +155,15 @@
   }
   // Track order: one order by its number + the phone or email used at checkout (checked by the server)
   const trackOrder = async (id, who) => (await api("/api/orders/track", { method: "POST", body: { id, who } })).order;
+  // the customer cancels their own order (before it ships); stock on the cards and "My orders" update straight away
+  async function cancelOrder(id, reason = "") {
+    const t = myTokens().find((x) => x.id === id);
+    const r = await api("/api/orders/cancel", { method: "POST", body: { id, token: t?.token, reason } });
+    mine = mine.map((o) => (o.id === id ? r.order : o));
+    if (latest && r.stock) Object.entries(r.stock).forEach(([k, n]) => { if (n != null) latest.stock[k] = n; });
+    changed();
+    return r.order;
+  }
   async function refreshMine() {
     const tokens = myTokens();
     if (!tokens.length && !user) return;
@@ -167,7 +176,7 @@
   }
 
   window.JBData = {
-    KEY, uid, clone, load, save, log, track, placeOrder, checkCoupon, isAdmin, auth, payInfo, submitUtr, trackOrder,
+    KEY, uid, clone, load, save, log, track, placeOrder, checkCoupon, isAdmin, auth, payInfo, submitUtr, trackOrder, cancelOrder,
     // admin: a payment confirmed / rejected on the server, then the admin's copy of the store is reloaded
     async adminPayment(id, action) {
       await queue; // let earlier saves finish first

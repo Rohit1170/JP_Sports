@@ -271,6 +271,42 @@
       ? `<p class="acct-pay acct-pay--check">⏳ <span>We're checking your UPI payment (ref <b>${esc(o.utr || "")}</b>). Your order starts once it's confirmed.</span></p>`
       : `<div class="acct-pay"><span>📱 Waiting for your UPI payment of <b>${inr(o.total)}</b>${o.holdUntil ? `. Items reserved until ${holdTime(o)}` : ""}.</span><button type="button" class="btn btn--accent" data-pay="${esc(o.id)}">Pay now</button></div>`)
     : `<ol class="acct-track">${STEPS.map((s, i) => `<li class="${i <= STEPS.indexOf(o.status) ? "is-done" : ""}${i === STEPS.indexOf(o.status) ? " is-now" : ""}"><span>${icon(i === 0 ? I.bag : i === 1 ? I.box : i === 2 ? I.truck : I.check)}</span>${s[0].toUpperCase() + s.slice(1)}</li>`).join("")}</ol>`;
+  /* Cancel an order before it ships: a small dialog with an optional reason. Shared with the Track order page. */
+  const CANCELLABLE = ["pending", "placed", "packed"];
+  const canCancel = (o) => CANCELLABLE.includes(o.status);
+  function askCancel(o, done) {
+    const paid = o.paymentStatus === "paid", said = o.paymentStatus === "submitted";
+    const note = paid ? `You paid ${inr(o.total)} by UPI. We'll refund it to the same account within 5–7 working days.`
+      : said ? "If your UPI payment went through, we'll refund it to the same account within 5–7 working days."
+      : o.status === "pending" ? "Please don't pay for this order after cancelling it." : "You won't be charged anything.";
+    const dlg = document.createElement("dialog");
+    dlg.className = "cancel-dlg";
+    dlg.innerHTML = `<form>
+      <h3>Cancel order #${esc(o.id)}?</h3>
+      <p>${o.items.reduce((a, l) => a + l.qty, 0)} item(s) · ${inr(o.total)}. ${note}</p>
+      <label class="field"><span>Why are you cancelling? <em>(optional)</em></span><select name="reason"><option value="">Choose a reason</option>
+        ${["Ordered by mistake", "Want a different size or item", "Found a better price", "Delivery takes too long", "Changed my mind", "Other"].map((r) => `<option>${r}</option>`).join("")}</select></label>
+      <p class="cancel-dlg__err" role="alert"></p>
+      <div class="cancel-dlg__btns"><button type="button" class="btn btn--outline" data-keep>Keep my order</button><button type="submit" class="btn btn--accent">Yes, cancel order</button></div>
+    </form>`;
+    document.body.append(dlg);
+    const close = () => { dlg.close(); dlg.remove(); };
+    dlg.querySelector("[data-keep]").onclick = close;
+    dlg.addEventListener("cancel", (e) => { e.preventDefault(); close(); });
+    dlg.querySelector("form").onsubmit = async (e) => {
+      e.preventDefault();
+      const btn = dlg.querySelector('[type="submit"]'); btn.disabled = true; btn.textContent = "Cancelling…";
+      try {
+        const fresh = await JBData.cancelOrder(o.id, e.target.reason.value);
+        close();
+        toast(paid || said ? `Order #${o.id} cancelled. Your refund is on its way` : `Order #${o.id} cancelled`);
+        done?.(fresh);
+      } catch (err) { dlg.querySelector(".cancel-dlg__err").textContent = err.message; btn.disabled = false; btn.textContent = "Yes, cancel order"; }
+    };
+    dlg.showModal();
+  }
+  window.JBCancel = { canCancel, ask: askCancel };
+
   const statusPill = (s) => `<span class="acct-status acct-status--${s}">${s === "pending" ? "awaiting payment" : s}</span>`;
   const orderThumbs = (o) => o.items.slice(0, 4).map((l) => { const pr = byId(l.id); return `<span class="acct-thumb">${pr ? `<img src="${esc(productImg(pr))}" alt="" onerror="this.remove()">` : ""}</span>`; }).join("");
 
@@ -306,7 +342,8 @@
             <ul>${o.items.map((l) => `<li><span>${esc(l.name)}${l.size ? ` · Size ${esc(l.size)}` : ""} × ${l.qty}</span><b>${inr(l.price * l.qty)}</b></li>`).join("")}</ul>
             <p class="muted">Delivered to ${esc(o.customer.name)}, ${[o.customer.line1, o.customer.city, o.customer.state, o.customer.pin].filter(Boolean).map(esc).join(", ")}</p>
           </details>
-          <div class="acct-order__actions">${o.status !== "cancelled" ? `<a class="btn btn--accent" href="#/track/${esc(o.id)}">Track order</a>` : ""}<button type="button" class="btn btn--outline" data-again="${o.id}">Buy again</button><button type="button" class="btn btn--ghost-acct" data-invoice="${o.id}">Invoice</button></div>
+          <div class="acct-order__actions">${o.status !== "cancelled" ? `<a class="btn btn--accent" href="#/track/${esc(o.id)}">Track order</a>` : ""}<button type="button" class="btn btn--outline" data-again="${o.id}">Buy again</button><button type="button" class="btn btn--ghost-acct" data-invoice="${o.id}">Invoice</button>${canCancel(o) ? `<button type="button" class="btn btn--ghost-acct acct-cancel" data-cancel="${o.id}">Cancel order</button>` : ""}</div>
+          ${o.status === "cancelled" && o.cancelledBy === "customer" ? `<p class="acct-order__note">You cancelled this order${o.paymentStatus === "refund due" || o.paymentStatus === "refund check" ? ". Your refund is being processed" : ""}.</p>` : ""}
         </article>`).join("") : `<div class="acct-empty">${icon(I.bag)}<b>No orders yet</b><span>Orders placed with ${esc(p.email)} appear here.</span><a href="#new" class="btn btn--accent">Start shopping</a></div>`}`;
     },
     addresses(p) {
@@ -374,6 +411,8 @@
       n ? (toast(`Added ${n} item${n === 1 ? "" : "s"} to your cart`), openDrawer($("#cart"))) : toast("Those items are sold out right now");
     }
     if (inv) printInvoice(myOrders(prof).find((x) => x.id === inv.dataset.invoice));
+    const cx = e.target.closest("[data-cancel]");
+    if (cx) { const o = myOrders(prof).find((x) => x.id === cx.dataset.cancel); if (o) askCancel(o, () => render("orders")); }
     if (e.target.closest("#addAddr")) openAddrForm(null);
     const ed = e.target.closest("[data-edit]"), del = e.target.closest("[data-del]"), def = e.target.closest("[data-def]");
     if (ed) openAddrForm(prof.addresses.find((x) => x.id === ed.dataset.edit));

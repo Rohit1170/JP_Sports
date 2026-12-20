@@ -747,3 +747,16 @@ body.is-loading { overflow: hidden; }
 .quick__status.is-ok { color: #15803d; } .quick__status.is-far { color: var(--red, #dc2626); }
 .quick .field-error { color: var(--red, #dc2626); font-size: 13px; }
 @media (max-width: 600px) { .quick__map { height: 260px; } }
+
+/* ---------- Customer cancels an order ---------- */
+.cancel-dlg { position: fixed; inset: 0; margin: auto; height: fit-content; width: min(440px, calc(100% - 32px)); padding: 26px; border: 0; border-radius: 18px; background: var(--surface, #fff); color: var(--ink); box-shadow: 0 30px 80px rgba(0, 0, 0, .35); }
+.cancel-dlg::backdrop { background: rgba(6, 12, 24, .55); }
+.cancel-dlg h3 { margin: 0 0 8px; font-size: 20px; }
+.cancel-dlg p { margin: 0 0 16px; color: var(--ink-2); font-size: 14px; line-height: 1.5; }
+.cancel-dlg .field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; }
+.cancel-dlg .field em { font-style: normal; font-weight: 400; color: var(--ink-2); }
+.cancel-dlg__err { color: #dc2626 !important; min-height: 1em; margin: 10px 0 0 !important; }
+.cancel-dlg__btns { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 8px; }
+.acct-order__actions { flex-wrap: wrap; }
+.acct-cancel, .trk-cancel { color: #dc2626; }
+.acct-order__note { margin: 10px 0 0; font-size: 13px; color: var(--ink-2); }

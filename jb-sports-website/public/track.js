@@ -35,7 +35,7 @@
   function view(o) {
     const cancelled = o.status === "cancelled", delivered = o.status === "delivered", T = timeline(o), c = o.customer;
     const head = o.status === "pending" ? ["Waiting for payment confirmation", o.paymentStatus === "submitted" ? "We're matching your UPI reference with our bank account. This usually takes a few hours." : "Pay by UPI from My orders to confirm this order."]
-      : cancelled ? ["This order was cancelled", "If you paid online, the refund goes back to the same account in 5–7 working days."]
+      : cancelled ? [o.cancelledBy === "customer" ? "You cancelled this order" : "This order was cancelled", o.paymentStatus === "refund due" || o.paymentStatus === "refund check" ? "Your refund goes back to the same account in 5–7 working days." : o.payment === "upi" ? "If you paid online, the refund goes back to the same account in 5–7 working days." : "Nothing was charged."]
       : delivered ? ["Delivered", `Delivered on ${fmt(o.history?.delivered || etaOf(o))}. Enjoy your game!`]
       : o.status === "shipped" ? ["On the way", `Expected by ${fmt(etaOf(o))}`] : o.status === "packed" ? ["Packed and ready", `Expected by ${fmt(etaOf(o))}`] : ["Order confirmed", `Expected by ${fmt(etaOf(o))}`];
     const pct = cancelled ? 0 : delivered ? 100 : Math.max(6, (T.filter((s) => s.done).length - 1) / (T.length - 1) * 100 + 8);
@@ -53,6 +53,7 @@
         <div><h4>Items</h4><ul class="trk-items">${o.items.map((l) => { const p = byId(l.id); return `<li>${p ? `<img src="${esc(productImg(p))}" alt="" onerror="this.remove()">` : `<span></span>`}<div><b>${esc(l.name)}</b><small>${l.size ? `Size ${esc(l.size)} · ` : ""}Qty ${l.qty}</small></div><b>${inr(l.price * l.qty)}</b></li>`; }).join("")}</ul></div>
         <div><h4>Delivering to</h4><p class="trk-addr"><b>${esc(c.name)}</b>${[c.line1, c.line2, c.city, `${c.state} – ${c.pin}`].filter(Boolean).map(esc).join(", ")}</p>
           <h4>Payment</h4><p class="trk-addr">${esc(o.method)}<br><b>${inr(o.total)}</b>${o.payment === "cod" || /cash on delivery/i.test(o.method) ? " · pay at delivery" : o.paymentStatus === "paid" ? " · paid" : " · payment being checked"}</p>
+          ${window.JBCancel?.canCancel(o) && orders().some((x) => x.id === o.id) ? `<button type="button" class="btn btn--outline trk-help trk-cancel" data-cancel="${esc(o.id)}">Cancel order</button>` : ""}
           ${num.length >= 8 ? `<a class="btn btn--outline trk-help" href="https://wa.me/${num}?text=${encodeURIComponent(`Hi JB Sports! About my order #${o.id}…`)}" target="_blank" rel="noopener">Need help? Chat on WhatsApp</a>` : ""}</div>
       </div>
     </article>`;
@@ -91,6 +92,8 @@
     if (!shown) setTimeout(() => form[id ? "who" : "id"].focus(), 60);
   }
   page.addEventListener("click", (e) => {
+    const cx = e.target.closest("[data-cancel]");
+    if (cx && shown) { window.JBCancel?.ask(shown, (fresh) => { shown = fresh; const out = page.querySelector("#trkOut"); if (out) out.innerHTML = view(fresh); }); return; }
     const b = e.target.closest("[data-copy]"); if (!b) return;
     navigator.clipboard?.writeText(b.dataset.copy); toast?.("Tracking number copied");
   });
@@ -98,7 +101,8 @@
   addEventListener("storage", (e) => {
     if (e.key !== JBData.KEY || !document.body.classList.contains("on-track")) return;
     if (!shown) { const id = location.hash.match(/^#\/track\/([\w-]+)/)?.[1]; if (id && orders().some((o) => o.id === id)) render(id); return; }   // their orders just arrived
-    const fresh = orders().find((o) => o.id === shown.id);   // data.js refreshes "My orders" from the server and signals it like this if (fresh) { shown = fresh; const out = page.querySelector("#trkOut"); if (out) out.innerHTML = view(fresh); }
+    const fresh = orders().find((o) => o.id === shown.id);   // data.js refreshes "My orders" from the server and signals it like this
+    if (fresh) { shown = fresh; const out = page.querySelector("#trkOut"); if (out) out.innerHTML = view(fresh); }
   });
   window.JBTrack = { render };
   // opened straight on #/track (a shared link or the footer): show the page once everything has loaded
