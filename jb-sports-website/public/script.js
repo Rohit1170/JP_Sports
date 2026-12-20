@@ -50,8 +50,8 @@ const catBySlug = (slug) => CONTENT.categories.find((c) => c.slug === slug);
 const inList = (list) => ALL_PRODUCTS.filter((p) => (p.lists || []).includes(list));
 const NEW_ARRIVALS = inList("new");
 const PRICE_DROP = inList("drop");
+// the Football Turf Range was taken off the homepage on 20 Dec 2026 (products tagged "turf" stay in the store)
 const COLLECTIONS = [
-  { key: "turf", title: "Football Turf Range", art: "shoe", c1: "#0f5132", c2: "#04150d", color: "#e8ff3a", img: 1 },
   { key: "kids", title: "Kids Range", art: "shoe", c1: "#f59e0b", c2: "#b45309", color: "#1d5fbf", img: 2 },
   { key: "skating", title: "Skating", art: "skate", c1: "#1f2937", c2: "#000000", color: "#e41f2d", img: 3 },
 ].map((c) => ({ ...c, items: inList(c.key).slice(0, 4) })).filter((c) => c.items.length);
@@ -161,6 +161,7 @@ function showCollection(i) {
   $$(".collection").forEach((el, j) => el.classList.toggle("is-active", j === colIdx));
   $("#colCount").textContent = `${colIdx + 1} / ${COLLECTIONS.length}`;
 }
+if (COLLECTIONS.length) showCollection(0); // the counter shows the real number of ranges
 $("#colPrev").onclick = () => showCollection(colIdx - 1);
 $("#colNext").onclick = () => showCollection(colIdx + 1);
 
@@ -218,6 +219,7 @@ if ($("#hTrack")) $("#hTrack").innerHTML = inList("trending").map(cardHTML).join
   (H.order || []).forEach((k) => { const el = k !== "bigcta" && $(BUILTIN[k]); if (el && anchor) { anchor.after(el); anchor = el; } });
   Object.entries(BUILTIN).forEach(([k, sel]) => { if (CONTENT.builtins[k] === false) $(sel)?.remove(); });
   if (!COLLECTIONS.length) $("#turf")?.remove();
+  if (!PRICE_DROP.length) $("#drop")?.remove(); // no deals this week: no empty "Weekly price drop" block
 }
 
 /* WhatsApp chat: floating button, header icon and menu link (number + greeting from the admin) */
@@ -382,6 +384,8 @@ addEventListener("hashchange", route);
 
 /* ---------- Countdown (resets every Sunday midnight) ---------- */
 function tick() {
+  const box = $("#countdown");
+  if (!box) return; // the price-drop block is hidden
   const now = new Date(), end = new Date(now);
   end.setDate(now.getDate() + ((7 - now.getDay()) % 7 || 7));
   end.setHours(0, 0, 0, 0);
@@ -389,7 +393,7 @@ function tick() {
   const parts = [["Days", 86400], ["Hrs", 3600], ["Min", 60], ["Sec", 1]].map(([l, d]) => {
     const v = Math.floor(s / d); s %= d; return `<div><b>${String(v).padStart(2, "0")}</b><small>${l}</small></div>`;
   });
-  $("#countdown").innerHTML = parts.join("");
+  box.innerHTML = parts.join("");
 }
 tick(); setInterval(tick, 1000);
 

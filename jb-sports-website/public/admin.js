@@ -143,7 +143,7 @@
   };
   const icon = (n, cls = "ic") => `<svg class="${cls}" viewBox="0 0 24 24">${ICONS[n] || ""}</svg>`;
 
-  const LIST_LABELS = { new: "New arrivals", drop: "Weekly price drop", trending: "Trending gallery", turf: "Turf collection", kids: "Kids range", skating: "Skating collection" };
+  const LIST_LABELS = { new: "New arrivals", drop: "Weekly price drop", trending: "Trending gallery", kids: "Kids range", skating: "Skating collection" };
   const TYPES = [["shoe", "Shoes · UK 6–11"], ["jersey", "Apparel · S–XXL"], ["skate", "Skates · UK 5–10"], ["one", "One size"]];
   const ARTS = ["ball", "basketball", "volleyball", "shuttle", "bat", "paddle", "dumbbell", "shoe", "skate", "jersey"];
   // sizes per product type (same lists as the website and the server); stock can be kept per size under "id::size"
@@ -168,7 +168,7 @@
     ["marquee", "Speed marquee", "Giant scrolling sport names"], ["newArrivals", "New arrivals", "Product grid with sport tabs"],
     ["statement", "Brand statement", "Words light up as you scroll"], ["passion", "Pick your game", "Stacking full-screen sport panels"],
     ["trending", "Trending gallery", "Pinned sideways-scrolling products"], ["sports", "Explore all sports", "Sport category tiles"],
-    ["drop", "Weekly price drop", "Deals with countdown"], ["collections", "Collections", "Turf, kids and skating ranges"], ["stats", "Stats", "Count-up numbers"],
+    ["drop", "Weekly price drop", "Deals with countdown"], ["collections", "Collections", "Kids and skating ranges"], ["stats", "Stats", "Count-up numbers"],
     ["trust", "Trust strip", "Shipping, returns, EMI and advice"], ["newsletter", "Newsletter", "Email sign-up band"], ["bigcta", "Closing call to action", "Giant “Let's play” link above the footer"],
     ["custom", "Your sections", "The product rows and banners you created"],
   ];
@@ -2195,7 +2195,7 @@
         break;
       }
       case "export-products": {
-        const rows = [["ID", "Name", "Sport", "Price", "MRP", "Stock", "Status", "Shown in"], ...draft().products.map((p) => [p.id, p.name, catName(p.sport), p.price, p.mrp, stockOf(p.id), p.status || "active", (p.lists || []).map((l) => LIST_LABELS[l]).join("; ")])];
+        const rows = [["ID", "Name", "Sport", "Price", "MRP", "Stock", "Status", "Shown in"], ...draft().products.map((p) => [p.id, p.name, catName(p.sport), p.price, p.mrp, stockOf(p.id), p.status || "active", (p.lists || []).map((l) => LIST_LABELS[l]).filter(Boolean).join("; ")])];
         download(`jb-products-${new Date().toISOString().slice(0, 10)}.csv`, rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n"), "text/csv");
         toast("Products exported"); break;
       }

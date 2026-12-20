@@ -379,6 +379,7 @@ app.put("/api/admin/db", (req, res) => {
 app.post("/api/admin/reset-store", (req, res) => { store.reset(); res.json({ ok: true }); });
 
 app.use((err, req, res, next) => {
+  if (err.status === 404 || err.statusCode === 404) return res.status(404).end(); // e.g. a photo that isn't there
   if (err.type === "entity.too.large") return res.status(413).json({ error: "That's too much data at once. Use smaller images." });
   console.error(err);
   res.status(500).json({ error: "Server error" });
