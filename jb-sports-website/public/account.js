@@ -195,7 +195,8 @@
     }
     if (step === "code") {
       box.innerHTML = `<h1>Check your email</h1>
-        <p>We sent a 6-digit code to <b>${esc(auth.email)}</b>. It expires in 10 minutes. Check spam if you don't see it.</p>
+        <p>We sent a 6-digit code to <b>${esc(auth.email)}</b>. It expires in 10 minutes.</p>
+        <p class="spam-note" role="note"><b>Can't find the email?</b> Check your <b>Spam</b> or <b>Promotions</b> folder. If it's there, tap <b>Not spam</b> so the next one lands in your inbox.</p>
         <form id="authCode" class="acct__form" novalidate>
           <label class="field"><span>Code</span><input name="code" class="otp-input" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••" required></label>
           <button class="btn btn--accent btn--block btn--lg">Verify and sign in</button>
@@ -559,7 +560,7 @@
       try { await JBData.auth.requestCode(c.email); }
       catch (err) { btn.classList.remove("is-busy"); if (!err.data?.resendIn) return toast(err.message); }
       join.innerHTML = `<form class="join__otp" id="joinOtp" novalidate>
-          <div><b>Enter the code we emailed you</b><small>Sent to ${esc(c.email)}. It confirms the email is yours.</small></div>
+          <div><b>Enter the code we emailed you</b><small>Sent to ${esc(c.email)}. It confirms the email is yours. Not in your inbox? Check <b>Spam</b> or <b>Promotions</b>.</small></div>
           <label class="field"><input name="code" class="otp-input otp-input--sm" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••" aria-label="6-digit code"></label>
           <button class="btn btn--accent">Verify</button></form>`;
       const form = $("#joinOtp"), input = form.elements.code;

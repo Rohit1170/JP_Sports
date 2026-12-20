@@ -758,5 +758,7 @@ body.is-loading { overflow: hidden; }
 .cancel-dlg__err { color: #dc2626 !important; min-height: 1em; margin: 10px 0 0 !important; }
 .cancel-dlg__btns { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 8px; }
 .acct-order__actions { flex-wrap: wrap; }
+.spam-note{margin:12px 0 4px;padding:12px 14px;border-radius:12px;background:#fff6e5;border:1px solid #f5c77e;color:#5b3d00;font-size:14px;line-height:1.5}
+.spam-note b{color:#3d2900;white-space:nowrap}
 .acct-cancel, .trk-cancel { color: #dc2626; }
 .acct-order__note { margin: 10px 0 0; font-size: 13px; color: var(--ink-2); }
