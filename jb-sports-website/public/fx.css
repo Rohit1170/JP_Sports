@@ -409,6 +409,16 @@ body.on-track main > :not(#trackPage), body.on-track .bigcta { display: none !im
 .acct__nav a.is-on svg { color: var(--orange); }
 .acct__nav button { margin-top: 6px; border-top: 1px solid var(--line); border-radius: 0 0 12px 12px; padding-top: 14px; }
 .acct__nav button.is-confirm { color: #dc2626; }
+.acct__signout { display: none; }
+@media (max-width: 900px) {
+  .acct__signout { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; align-self: flex-start; flex-shrink: 0; padding: 8px 12px; border-radius: 999px; border: 1px solid rgba(255,255,255,.35); background: rgba(255,255,255,.08); color: #fff; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+  .acct__signout svg { width: 16px; height: 16px; }
+  .acct__signout.is-confirm { background: #dc2626; border-color: #dc2626; }
+  .acct__nav #signOut { display: none; }
+  .acct__id { width: 100%; }
+  .acct__id > div { min-width: 0; }
+  .acct__id p { overflow-wrap: anywhere; }
+}
 .acct__dot { width: 8px; height: 8px; border-radius: 50%; background: var(--orange); margin-left: auto; animation: blink 1.4s infinite; }
 .acct__panel { min-width: 0; display: flex; flex-direction: column; gap: 18px; }
 .acct__panel > * { animation: riseIn .5s var(--ease-out) both; animation-delay: var(--d, 0ms); }

@@ -106,6 +106,7 @@
           <div class="acct__id">
             <span class="acct__avatar">${esc(initials(p.name))}</span>
             <div><span class="eyebrow">My account</span><h1>${esc(p.name)}</h1><p>${esc(p.email)} · Member since ${since}</p></div>
+            <button type="button" class="acct__signout" data-signout>${icon(I.logout)}<span>Sign out</span></button>
           </div>
           <div class="acct__stats">
             <a href="#/account/orders"><b>${orders.length}</b><span>Orders</span></a>
@@ -123,12 +124,12 @@
         <section class="acct__panel" id="acctPanel">${PANELS[tab](p, orders)}</section>
       </div>`;
     MOUNT[tab]?.(p, orders);
-    const so = $("#signOut");
-    so.onclick = async () => {
+    // two Sign out buttons: in the side menu, and at the top of the page on phones (where the menu scrolls sideways)
+    document.querySelectorAll("#signOut, [data-signout]").forEach((so) => (so.onclick = async () => {
       if (!so.classList.contains("is-confirm")) { so.classList.add("is-confirm"); so.querySelector("span").textContent = "Tap again to sign out"; setTimeout(() => { so.classList.remove("is-confirm"); so.querySelector("span").textContent = "Sign out"; }, 3000); return; }
       await JBData.auth.logout();
       paintHeaderAvatar(); toast("Signed out"); render();
-    };
+    }));
   }
 
   /* ---------- Sign in / join: email → 6-digit code → (first time) name ---------- */
