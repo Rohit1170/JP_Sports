@@ -292,6 +292,20 @@ app.post("/api/admin/photos", (req, res) => {
   catch (err) { res.status(400).json({ error: err.message }); }
 });
 
+/* Delete a past order (completed or cancelled) from the admin. Active orders must be cancelled first, so their
+   stock is returned. The order number is remembered so an older admin tab can't bring the order back. */
+app.delete("/api/admin/orders/:id", (req, res) => {
+  const d = db(), o = d.orders.find((x) => x.id === req.params.id);
+  if (!o) return res.status(404).json({ error: "That order wasn't found. It may already be deleted." });
+  if (o.status !== "delivered" && o.status !== "cancelled") return res.status(409).json({ error: "Only completed or cancelled orders can be deleted. Cancel this order first." });
+  d.orders = d.orders.filter((x) => x !== o);
+  d.deletedOrderIds = [o.id, ...(d.deletedOrderIds || []).filter((x) => x !== o.id)].slice(0, 2000);
+  d.incomingRev++; // other open admin tabs reload
+  log(`Deleted order #${o.id} (${o.customer?.name || "no name"}, ${inr(o.total)})`);
+  store.save();
+  res.json({ ok: true });
+});
+
 /* Counter bill: a sale made in the shop, saved as a completed, paid order and taken out of the website's stock. */
 const newOrderId = (d) => { let id; do { id = "JB" + Date.now().toString(36).slice(-5).toUpperCase() + crypto.randomBytes(2).toString("hex").toUpperCase(); } while (d.orders.some((o) => o.id === id)); return id; };
 app.post("/api/admin/store-sale", (req, res) => {
@@ -367,7 +381,8 @@ app.put("/api/admin/db", (req, res) => {
     return stamp({ ...o, status: x.status }, x.status);
   });
   const have = new Set(d.orders.map((o) => o.id));
-  inc.orders.filter((o) => o?.id && !have.has(o.id)).forEach((o) => d.orders.push(o)); // restored from a backup
+  const gone = new Set(d.deletedOrderIds || []); // deleted in the admin: never brought back by an older copy
+  inc.orders.filter((o) => o?.id && !have.has(o.id) && !gone.has(o.id)).forEach((o) => d.orders.push(o)); // restored from a backup
   d.orders.sort((a, b) => String(b.date).localeCompare(String(a.date)));
   if (inc.analytics?.demo) d.analytics.demo = inc.analytics.demo;
   const act = new Map([...(inc.activity || []), ...d.activity].map((a) => [a.t + a.msg, a]));

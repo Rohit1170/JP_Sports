@@ -1855,7 +1855,7 @@
           <div class="geo-card__btns"><a class="btn btn--primary btn--sm" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${o.geo.lat},${o.geo.lng}">${icon("truck")}Directions</a><a class="btn btn--ghost btn--sm" target="_blank" rel="noopener" href="https://www.google.com/maps?q=${o.geo.lat},${o.geo.lng}">See pin</a>${/^[6-9]\d{9}$/.test(c.phone || "") ? `<a class="btn btn--ghost btn--sm" href="tel:+91${esc(c.phone)}">Call</a>` : ""}</div></div></div>` : ""}`,
       foot: pending
         ? `<button class="btn btn--danger" data-act="upi-reject" data-id="${o.id}" style="margin-right:auto">Not received · cancel</button><button class="btn btn--primary" data-act="upi-confirm" data-id="${o.id}">${icon("check")}Payment received</button>`
-        : `<button class="btn btn--ghost" data-act="invoice" data-id="${o.id}" style="margin-right:auto">${icon("download")}Invoice</button>${/^[6-9]\d{9}$/.test(o.customer.phone || "") && o.status !== "cancelled" ? `<button class="btn btn--wa" data-act="wa-bill" data-id="${o.id}">${icon("wa")}Send bill</button>` : ""}${o.status !== "cancelled" && o.status !== "delivered" ? `<button class="btn btn--danger" data-act="cancel-order" data-id="${o.id}">Cancel</button>` : ""}${next ? `<button class="btn btn--primary" data-act="set-status" data-id="${o.id}" data-s="${next}">${icon(next === "shipped" ? "truck" : "check")}Mark as ${next}</button>` : `<button class="btn btn--ghost" data-act="close-drawer">Close</button>`}`,
+        : `<button class="btn btn--ghost" data-act="invoice" data-id="${o.id}" style="margin-right:auto">${icon("download")}Invoice</button>${/^[6-9]\d{9}$/.test(o.customer.phone || "") && o.status !== "cancelled" ? `<button class="btn btn--wa" data-act="wa-bill" data-id="${o.id}">${icon("wa")}Send bill</button>` : ""}${o.status !== "cancelled" && o.status !== "delivered" ? `<button class="btn btn--danger" data-act="cancel-order" data-id="${o.id}">Cancel</button>` : `<button class="btn btn--danger" data-act="delete-order" data-id="${o.id}">${icon("trash")}Delete order</button>`}${next ? `<button class="btn btn--primary" data-act="set-status" data-id="${o.id}" data-s="${next}">${icon(next === "shipped" ? "truck" : "check")}Mark as ${next}</button>` : `<button class="btn btn--ghost" data-act="close-drawer">Close</button>`}`,
     });
   }
   function openCustomer(email) {
@@ -2159,6 +2159,18 @@
       case "open-order": openOrder(id); break;
       case "orders-filter": ui.orders.status = t.dataset.s; if (current === "orders") rerender(); else location.hash = "#/orders"; break;
       case "invoice": printInvoice(id); break;
+      case "delete-order": {
+        const o = db.orders.find((x) => x.id === id);
+        if (!o) return;
+        const sure = await confirmBox(`Delete order #${o.id}?`, `The order from <b>${esc(o.customer?.name || "this customer")}</b> (${inr(o.total)}) is removed for good: from Orders, from sales figures and from the customer's “My orders”. Stock doesn't change. This can't be undone.`, "Delete order", true);
+        if (!sure) return;
+        try { await JBData.adminDeleteOrder(id); }
+        catch (err) { toast(esc(err.message), "error"); return; }
+        db = JBData.load(); // fresh copy from the server
+        closeDrawer(); refreshChrome(); rerender();
+        toast(`Order #${id} deleted`);
+        break;
+      }
       case "upi-confirm":
       case "upi-reject": {
         const o = db.orders.find((x) => x.id === id), ok = act === "upi-confirm";

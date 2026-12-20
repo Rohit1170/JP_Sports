@@ -175,6 +175,13 @@
       const r = await api("/api/admin/db");
       latest = fill(r.db); incomingRev = r.incomingRev;
     },
+    // admin: delete a past order on the server, then a fresh copy of the store
+    async adminDeleteOrder(id) {
+      await queue;
+      await api(`/api/admin/orders/${encodeURIComponent(id)}`, { method: "DELETE" });
+      const r = await api("/api/admin/db");
+      latest = fill(r.db); incomingRev = r.incomingRev;
+    },
     // admin: a sale made in the shop (saved as a completed order, stock taken off the website), then a fresh copy
     async adminStoreSale(sale) {
       await queue;
