@@ -7,7 +7,7 @@
   <meta name="robots" content="noindex">
   <link rel="icon" href="images/emblem.png">
   <link rel="stylesheet" href="fonts/fonts.css?v=20261202235202">
-  <link rel="stylesheet" href="admin.css?v=20261202235202">
+  <link rel="stylesheet" href="admin.css?v=20261214b">
   <script>
     try { const t = localStorage.getItem("jb-admin-theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}
     // favicon follows the theme too
@@ -148,10 +148,11 @@
   <div class="modal" id="modal" hidden></div>
   <div class="toasts" id="toasts" aria-live="polite"></div>
 
-  <script src="select.js"></script>
-  <script src="seed.js"></script>
-  <!--JB_BOOT-->
-  <script src="data.js"></script>
-  <script src="admin.js"></script>
+  <script src="select.js?v=20261214"></script>
+  <script src="seed.js?v=20261214"></script>
+  <script>window.JB_BOOT=null</script>
+  <script src="data.js?v=20261214"></script>
+  <script src="map.js?v=20261214b"></script>
+<script src="admin.js?v=20261214b"></script>
 </body>
 </html>

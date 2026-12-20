@@ -1,4 +1,4 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -9,8 +9,8 @@
   <link rel="preload" as="image" href="images/emblem-dark.png">
   <link rel="preload" as="image" href="images/wordmark-dark.png">
   <link rel="stylesheet" href="fonts/fonts.css?v=20261203005338">
-  <link rel="stylesheet" href="styles.css?v=20261203005338">
-  <link rel="stylesheet" href="fx.css?v=20261203005338">
+  <link rel="stylesheet" href="styles.css?v=20261214c">
+  <link rel="stylesheet" href="fx.css?v=20261214">
   <!-- apply the saved / system colour mode before first paint so there's no flash -->
   <script>
     try {
@@ -464,6 +464,20 @@
                   <span class="option__body"><strong>Standard delivery</strong><small id="stdEta"></small></span><b id="stdFee"></b></label>
                 <label class="option"><input type="radio" name="speed" value="express">
                   <span class="option__body"><strong>Express delivery</strong><small id="expEta"></small></span><b>₹149</b></label>
+                <label class="option option--quick" id="quickOpt" hidden><input type="radio" name="speed" value="local">
+                  <span class="option__body"><strong>⚡ Quick home delivery <span class="quick-badge" id="quickKm"></span></strong><small id="quickEta"></small></span><b id="quickFee"></b></label>
+              </div>
+              <!-- Quick delivery: the customer drops a pin; it has to be inside the store's delivery area -->
+              <div class="quick" id="quickBox" hidden>
+                <div class="quick__tools">
+                  <button type="button" class="btn btn--outline quick__locate" id="quickLocate"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="7.5"/></svg>Use my current location</button>
+                  <div class="quick__search">
+                    <input type="search" id="quickSearch" placeholder="Search area, street or landmark" autocomplete="off" aria-label="Search your address">
+                    <div class="quick__results" id="quickResults" hidden></div>
+                  </div>
+                </div>
+                <div class="quick__map" id="quickMap" role="application" aria-label="Map: tap or drag the pin to your door"></div>
+                <p class="quick__status" id="quickStatus" aria-live="polite">Tap the map or drag the pin to your exact door.</p>
               </div>
             </div>
             <label class="save-addr" id="saveAddrRow" hidden><input type="checkbox" id="saveAddr" checked> Save this address to my account</label>
@@ -575,14 +589,15 @@
     <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-wa"/></svg>
     <span class="wa-fab__label"><b>Chat with us</b><small>Usually replies in minutes</small></span>
   </a>
-  <script src="select.js"></script>
-  <script src="seed.js"></script>
-  <!--JB_BOOT-->
-  <script src="data.js"></script>
-  <script src="script.js"></script>
-  <script src="checkout.js"></script>
-  <script src="account.js"></script>
-  <script src="track.js"></script>
-  <script src="fx.js"></script>
+  <script src="select.js?v=20261214"></script>
+  <script src="seed.js?v=20261214"></script>
+  <script>window.JB_BOOT=null</script>
+  <script src="data.js?v=20261214"></script>
+  <script src="script.js?v=20261214"></script>
+  <script src="map.js?v=20261214b"></script>
+<script src="checkout.js?v=20261214b"></script>
+  <script src="account.js?v=20261214"></script>
+  <script src="track.js?v=20261214b"></script>
+  <script src="fx.js?v=20261214"></script>
 </body>
 </html>

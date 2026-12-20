@@ -82,10 +82,15 @@ function openProduct(id) {
   $("#pdpRating").textContent = `${(4.1 + (seed % 8) / 10).toFixed(1)} · ${40 + (seed * 7) % 260} reviews`;
   $("#pdpPrice").innerHTML = `<span class="price__now">${inr(p.price)}</span>` +
     (off ? `<span class="price__mrp">MRP ${inr(p.mrp)}</span><span class="price__off">${off}% Off</span>` : "");
-  $("#pdpTax").textContent = `Inclusive of all taxes · or ${inr(Math.round(p.price / 3))}/month on No-Cost EMI`;
+  $("#pdpTax").textContent = "Inclusive of all taxes";
+  // jersey style (sleeve · neck) under the title
+  let styleEl = $("#pdpStyle");
+  if (!styleEl) { styleEl = document.createElement("p"); styleEl.id = "pdpStyle"; styleEl.className = "pdp__style"; $("#pdpTitle").after(styleEl); }
+  styleEl.textContent = styleOf(p); styleEl.hidden = !styleOf(p);
   const sizes = sizesFor(p);
   $("#pdpSizeWrap").hidden = !sizes.length;
-  $("#pdpSizes").innerHTML = sizes.map((s) => `<button type="button" class="size" role="radio" aria-checked="false" data-size="${s}">${s}</button>`).join("");
+  // a size the shop doesn't have (no quantity entered) is shown but can't be picked
+  $("#pdpSizes").innerHTML = sizes.map((s) => { const out = sizeStock(p.id, s) <= 0; return `<button type="button" class="size${out ? " is-out" : ""}" role="radio" aria-checked="false" data-size="${s}"${out ? ` disabled aria-disabled="true" title="Not available in ${s}"` : ""}>${s}</button>`; }).join("");
   $("#pdpSizeErr").textContent = "";
   $("#pdpQty").textContent = pdpQty;
   $("#pdpPinMsg").textContent = "";
@@ -101,18 +106,26 @@ function closeProduct() { pdp.hidden = true; lockScroll(false); }
 
 $("#pdpSizes").addEventListener("click", (e) => {
   const b = e.target.closest(".size");
-  if (!b) return;
+  if (!b || b.disabled) return;
   pdpSize = b.dataset.size;
   $$(".size", e.currentTarget).forEach((x) => x.setAttribute("aria-checked", x === b));
-  $("#pdpSizeErr").textContent = "";
+  const left = sizeStock(pdpProduct.id, pdpSize);
+  pdpQty = Math.min(pdpQty, Math.max(1, left)); $("#pdpQty").textContent = pdpQty;
+  $("#pdpSizeErr").textContent = countsSizes(pdpProduct.id) && left <= 5 ? `Only ${left} left in size ${pdpSize}` : "";
 });
 $("#pdpMinus").onclick = () => { pdpQty = Math.max(1, pdpQty - 1); $("#pdpQty").textContent = pdpQty; };
-$("#pdpPlus").onclick = () => { pdpQty = Math.min(10, Math.max(1, stockOf(pdpProduct.id)), pdpQty + 1); $("#pdpQty").textContent = pdpQty; };
+$("#pdpPlus").onclick = () => { pdpQty = Math.min(10, Math.max(1, sizeStock(pdpProduct.id, pdpSize)), pdpQty + 1); $("#pdpQty").textContent = pdpQty; };
 
 function pdpReady() {
   if (sizesFor(pdpProduct).length && !pdpSize) {
     $("#pdpSizeErr").textContent = "Please select a size";
     $("#pdpSizes").classList.remove("shake"); void $("#pdpSizes").offsetWidth; $("#pdpSizes").classList.add("shake");
+    return false;
+  }
+  // not more than the shop has (counting what's already in the cart)
+  const left = sizeStock(pdpProduct.id, pdpSize), inCart = cart[cartKey(pdpProduct.id, pdpSize)] || 0;
+  if (inCart + pdpQty > left) {
+    $("#pdpSizeErr").textContent = left - inCart > 0 ? `Only ${left - inCart} more available${pdpSize ? ` in size ${pdpSize}` : ""}` : `You already have all we have${pdpSize ? ` in size ${pdpSize}` : ""} in your cart`;
     return false;
   }
   return true;
@@ -162,12 +175,15 @@ const couponRule = (c) => ({
   min: c.min || 0,
 });
 const COUPONS = {}; // codes this visitor has applied
-const order = { address: null, speed: "standard", coupon: "", step: "address" };
+const order = { address: null, speed: "standard", coupon: "", step: "address", geo: null };
+// quick home delivery near the store (set up in the admin); null when it's off
+const QUICK = window.JB_BOOT?.delivery || null;
+const quickFee = (sub) => (QUICK.freeAbove > 0 && sub >= QUICK.freeAbove ? 0 : QUICK.fee);
 
 function totals() {
   const sub = cartSubtotal();
   const discount = order.coupon ? COUPONS[order.coupon].calc(sub) : 0;
-  const shipping = (sub >= FREE_SHIP ? 0 : 79) + (order.speed === "express" ? 149 : 0);
+  const shipping = order.speed === "local" && QUICK ? quickFee(sub) : (sub >= FREE_SHIP ? 0 : 79) + (order.speed === "express" ? 149 : 0);
   return { sub, discount, shipping, total: Math.max(0, sub - discount + shipping) };
 }
 
@@ -190,7 +206,7 @@ function renderSummary() {
       <dl class="sum-rows">
         <div><dt>Subtotal</dt><dd>${inr(t.sub)}</dd></div>
         ${t.discount ? `<div class="sum-rows__save"><dt>Coupon (${order.coupon})</dt><dd>−${inr(t.discount)}</dd></div>` : ""}
-        <div><dt>Delivery${order.speed === "express" ? " (express)" : ""}</dt><dd>${t.shipping ? inr(t.shipping) : "<span class='free'>FREE</span>"}</dd></div>
+        <div><dt>Delivery${order.speed === "express" ? " (express)" : order.speed === "local" ? " (quick)" : ""}</dt><dd>${t.shipping ? inr(t.shipping) : "<span class='free'>FREE</span>"}</dd></div>
         <div class="sum-rows__total"><dt>Total</dt><dd>${inr(t.total)}</dd></div>
       </dl>
       <p class="sum-secure">🔒 Safe &amp; secure checkout</p>
@@ -273,7 +289,82 @@ $("#steps").addEventListener("click", (e) => {
 });
 checkout.addEventListener("click", (e) => { const g = e.target.closest("[data-goto]"); if (g) goStep(g.dataset.goto); });
 
-function updateStdFee() { $("#stdFee").innerHTML = cartSubtotal() >= FREE_SHIP ? "<span class='free'>FREE</span>" : "₹79"; }
+function updateStdFee() {
+  $("#stdFee").innerHTML = cartSubtotal() >= FREE_SHIP ? "<span class='free'>FREE</span>" : "₹79";
+  if (QUICK) {
+    $("#quickOpt").hidden = false;
+    $("#quickKm").textContent = `within ${QUICK.radiusKm} km`;
+    $("#quickEta").textContent = `From our store to your door, ${QUICK.eta}`;
+    $("#quickFee").innerHTML = quickFee(cartSubtotal()) ? inr(quickFee(cartSubtotal())) : "<span class='free'>FREE</span>";
+  }
+}
+
+/* ---------- Quick home delivery: pin on the map, must be inside the delivery area ---------- */
+let quickMap = null;
+const STORE = QUICK && { lat: QUICK.lat, lng: QUICK.lng };
+function quickState(pt) {
+  const d = JBMap.km(STORE, pt), ok = d <= QUICK.radiusKm;
+  order.geo = ok ? { lat: +pt.lat.toFixed(6), lng: +pt.lng.toFixed(6), km: d } : null;
+  const s = $("#quickStatus");
+  s.className = "quick__status " + (ok ? "is-ok" : "is-far");
+  s.innerHTML = ok ? `✅ <b>${d.toFixed(1)} km</b> from our store. We deliver here ${esc(QUICK.eta)}.`
+    : `🚫 This spot is <b>${d.toFixed(1)} km</b> away. Quick delivery is only within ${QUICK.radiusKm} km. Move the pin or choose standard / express delivery.`;
+  $(".field-error", $("#quickBox"))?.remove();
+  return ok;
+}
+// fill empty address fields from what's at the pin (the customer can still change them)
+async function fillFromPin(pt) {
+  const r = await JBMap.reverse(pt);
+  if (!r) return;
+  const f = addressForm.elements, p = JBMap.formParts(r.address);
+  order.geo && (order.geo.label = r.label.slice(0, 200));
+  if (!f.pin.value && /^[1-9]\d{5}$/.test(p.pin)) f.pin.value = p.pin;
+  if (!f.city.value && p.city) f.city.value = p.city;
+  if (!f.line2.value && p.area) f.line2.value = p.area;
+  if (!f.state.value && p.state) { const o = [...f.state.options].find((x) => x.text.toLowerCase() === p.state.toLowerCase()); if (o) f.state.value = o.value; }
+}
+let quickLoading = null; // the map being built: a second call while it loads waits for it instead of building another
+async function openQuick() {
+  $("#quickBox").hidden = false;
+  if (quickMap) { quickMap.resize(); return; }
+  if (quickLoading) return quickLoading;
+  $("#quickStatus").textContent = "Loading the map…";
+  quickLoading = (async () => {
+    try {
+      quickMap = await JBMap.pinMap($("#quickMap"), {
+        center: STORE, store: STORE, radiusKm: QUICK.radiusKm,
+        onMove: (pt) => { if (quickState(pt)) fillFromPin(pt); },
+      });
+      quickMap.fit();
+      $("#quickStatus").className = "quick__status";
+      $("#quickStatus").textContent = "Tap the map or drag the pin to your exact door, or use your current location.";
+    } catch (err) { $("#quickStatus").textContent = err.message; }
+    finally { quickLoading = null; }
+  })();
+  return quickLoading;
+}
+if (QUICK) {
+  $("#quickLocate").onclick = async () => {
+    const b = $("#quickLocate"); b.classList.add("is-busy");
+    try { const pt = await JBMap.myLocation(); if (!quickMap) await openQuick(); if (!quickMap) throw new Error("The map couldn't load. Check your connection and try again."); quickMap.set(pt, 17); }
+    catch (err) { $("#quickStatus").className = "quick__status is-far"; $("#quickStatus").textContent = err.message; }
+    b.classList.remove("is-busy");
+  };
+  let qt = 0;
+  $("#quickSearch").addEventListener("input", (e) => {
+    clearTimeout(qt);
+    const q = e.target.value.trim(), box = $("#quickResults");
+    if (q.length < 3) { box.hidden = true; return; }
+    qt = setTimeout(async () => { // waits for a pause in typing (the free address service allows about one search a second)
+      try {
+        const found = await JBMap.search(q, STORE);
+        box.innerHTML = found.length ? found.map((x, i) => { const d = JBMap.km(STORE, x); return `<button type="button" data-i="${i}"><span>${esc(x.label)}</span><small class="${d <= QUICK.radiusKm ? "ok" : "far"}">${d.toFixed(1)} km</small></button>`; }).join("") : `<p>No places found. Try a nearby landmark, or move the pin.</p>`;
+        box.hidden = false;
+        box.onclick = (ev) => { const b = ev.target.closest("button"); if (!b) return; const x = found[+b.dataset.i]; box.hidden = true; e.target.value = x.label.split(",").slice(0, 3).join(","); quickMap?.set(x, 17); };
+      } catch (err) { box.innerHTML = `<p>${esc(err.message)}</p>`; box.hidden = false; }
+    }, 700);
+  });
+}
 
 /* Inline validation: each rule returns an error message or "" */
 function showErrors(form, errors) {
@@ -295,7 +386,10 @@ const addressForm = $("#addressForm");
 addressForm.elements.phone.addEventListener("input", (e) => (e.target.value = e.target.value.replace(/\D/g, "")));
 addressForm.elements.pin.addEventListener("input", (e) => (e.target.value = e.target.value.replace(/\D/g, "")));
 addressForm.addEventListener("change", (e) => {
-  if (e.target.name === "speed") { order.speed = e.target.value; renderSummary(); }
+  if (e.target.name === "speed") {
+    order.speed = e.target.value; renderSummary();
+    if (order.speed === "local") openQuick(); else $("#quickBox").hidden = true;
+  }
 });
 addressForm.addEventListener("submit", (e) => {
   e.preventDefault();
@@ -311,6 +405,13 @@ addressForm.addEventListener("submit", (e) => {
     state: v("state") ? "" : "Select your state",
   });
   if (!ok) return;
+  if (order.speed === "local" && !order.geo) {
+    const box = $("#quickBox");
+    $(".field-error", box)?.remove();
+    box.insertAdjacentHTML("beforeend", `<small class="field-error">Put the pin on your door inside the ${QUICK.radiusKm} km delivery area, or choose another delivery option.</small>`);
+    box.scrollIntoView({ block: "center", behavior: "smooth" });
+    return;
+  }
   order.address = { name: v("name"), phone: v("phone"), email: v("email"), pin: v("pin"), city: v("city"), line1: v("line1"), line2: v("line2"), state: v("state"), type: f.type.value };
   const a = order.address;
   $("#deliverTo").innerHTML = `<b>${a.name}</b> <span class="tag">${a.type}</span><br>${a.line1}${a.line2 ? ", " + a.line2 : ""}, ${a.city}, ${a.state} – ${a.pin}<br>📞 ${a.phone}`;
@@ -365,6 +466,7 @@ function submitOrder(m) {
     customer: { name: a.name, email: a.email, phone: a.phone, city: a.city, state: a.state, pin: a.pin, line1: a.line1, line2: a.line2 },
     coupon: order.coupon, speed: order.speed, method: m, expectedTotal: t.total,
   };
+  if (order.speed === "local") payload.geo = order.geo;
   if (!PREVIEW_PARAM) return JBData.placeOrder(payload);
   // orders placed inside the admin preview are not recorded
   const record = {
@@ -448,7 +550,7 @@ $("#utrForm").addEventListener("submit", async (e) => {
 function placeOrder(record) {
   const a = order.address, id = record.id, total = record.total;
   const upiPaid = record.paymentStatus === "submitted";
-  const eta = order.speed === "express" ? 2 : 5;
+  const eta = order.speed === "express" ? 2 : 5, quick = order.speed === "local" && QUICK;
   $("#successTitle").textContent = upiPaid ? "Payment submitted!" : "Order placed!";
   $("#successSub").textContent = upiPaid
     ? `Thank you, ${a.name.split(" ")[0]}! We're checking your UPI payment against our bank account. You can follow the order in My account.`
@@ -457,8 +559,10 @@ function placeOrder(record) {
     <div><small>Order ID</small><b>#${esc(id)}</b></div>
     <div><small>${upiPaid ? "Amount" : "Pay on delivery"}</small><b>${inr(total)}</b></div>
     <div><small>Payment</small><b>${upiPaid ? `UPI · ref ${esc(record.utr)}` : "Cash on delivery"}</b></div>
-    <div><small>Arriving by</small><b>${fmtDay(addDays(eta + (upiPaid ? 1 : 0)))}</b></div>`;
-  const track = [[upiPaid ? "Payment submitted" : "Order placed", "Just now", true], ...(upiPaid ? [["Payment confirmed", "Usually within a few hours"]] : []),
+    <div><small>Arriving</small><b>${quick ? `Quick delivery, ${esc(QUICK.eta)}` : `by ${fmtDay(addDays(eta + (upiPaid ? 1 : 0)))}`}</b></div>`;
+  const track = quick
+    ? [[upiPaid ? "Payment submitted" : "Order placed", "Just now", true], ...(upiPaid ? [["Payment confirmed", "Usually within minutes"]] : []), ["Packed at our store", "Shortly"], ["Out for delivery", `${record.geo ? record.geo.km.toFixed(1) + " km to you" : "From our store"}`], ["Delivered", esc(QUICK.eta)]]
+    : [[upiPaid ? "Payment submitted" : "Order placed", "Just now", true], ...(upiPaid ? [["Payment confirmed", "Usually within a few hours"]] : []),
     ["Packed", fmtDay(addDays(1))], ["Shipped", fmtDay(addDays(order.speed === "express" ? 1 : 2))], ["Delivered", `by ${fmtDay(addDays(eta))}`]];
   $("#track").innerHTML = track.map(([s, d, done]) => `<li class="${done ? "is-done" : ""}"><b>${s}</b><small>${d}</small></li>`).join("");
   goStep("done"); // renders the summary while the cart still holds the purchased items
@@ -474,7 +578,8 @@ function resetOrder() {
   payForm.reset();
   if (!PAY.upi) payForm.elements.method.value = "cod";
   $$(".paymethod__panel", payForm).forEach((p) => (p.hidden = p.dataset.panel !== method()));
-  addressForm.elements.speed.value = "standard";
+  addressForm.elements.speed.value = "standard"; order.geo = null;
+  $("#quickBox").hidden = true;
 }
 $("#continueShopping").onclick = () => { closeCheckout(); scrollTo({ top: 0, behavior: "smooth" }); };
 $("#trackThis")?.addEventListener("click", () => closeCheckout());

@@ -146,6 +146,16 @@
   const LIST_LABELS = { new: "New arrivals", drop: "Weekly price drop", trending: "Trending gallery", turf: "Turf collection", kids: "Kids range", skating: "Skating collection" };
   const TYPES = [["shoe", "Shoes · UK 6–11"], ["jersey", "Apparel · S–XXL"], ["skate", "Skates · UK 5–10"], ["one", "One size"]];
   const ARTS = ["ball", "basketball", "volleyball", "shuttle", "bat", "paddle", "dumbbell", "shoe", "skate", "jersey"];
+  // sizes per product type (same lists as the website and the server); stock can be kept per size under "id::size"
+  const SIZE_LISTS = JBSeed.SIZES;
+  const sizesOf = (p) => SIZE_LISTS[p?.art] || [];
+  const sizeKey = (id, s) => `${id}::${s}`;
+  const tracksSizes = (id) => Object.keys(db.stock).some((k) => k.startsWith(`${id}::`));
+  const sizeLeft = (id, s) => db.stock[sizeKey(id, s)] || 0;
+  const syncTotal = (id) => { if (tracksSizes(id)) db.stock[id] = Object.keys(db.stock).filter((k) => k.startsWith(`${id}::`)).reduce((a, k) => a + Math.max(0, db.stock[k] || 0), 0); };
+  // jersey styles: every jersey has a sleeve type and a neck type (e.g. short sleeve + round neck)
+  const SLEEVES = [["sleeveless", "Sleeveless"], ["short", "Short sleeve"], ["off-shoulder", "Off-shoulder"]];
+  const NECKS = [["round", "Round neck"], ["v", "V neck"], ["collar", "Collar"]];
   const STATUSES = ["placed", "packed", "shipped", "delivered"];
   const PALETTE = ["#38bdf8", "#22e08f", "#ef7f2b", "#a78bfa", "#f472b6", "#facc15", "#60a5fa", "#34d399", "#fb923c", "#94a3b8"];
   const LIB = [
@@ -247,14 +257,178 @@
       .tot .g{font-size:18px;font-weight:700;border-top:2px solid #0f172a;margin-top:6px;padding-top:8px}
       footer{margin-top:40px;color:#64748b;font-size:12px;text-align:center}@media print{button{display:none}}</style></head><body>
       <header><div><img class="e" src="${logo}"><img class="w" src="${word}"></div><div><h1>Invoice</h1></div></header>
-      <div class="meta"><div><b>Billed to</b>${esc(c.name)}<br>${[c.line1, c.line2, c.city, c.state, c.pin].filter(Boolean).map(esc).join(", ")}<br>${esc(c.email)}</div>
+      <div class="meta"><div><b>Billed to</b>${esc(c.name)}<br>${[c.line1, c.line2, c.city, c.state, c.pin].filter(Boolean).map(esc).join(", ")}<br>${[c.phone, c.email].filter(Boolean).map(esc).join(" · ")}</div>
         <div><b>Invoice</b>#${o.id}<br>${fmtDate(o.date)}<br>${esc(o.method)}</div></div>
       <table><thead><tr><th>Item</th><th>Qty</th><th>Price</th><th>Amount</th></tr></thead><tbody>
       ${o.items.map((l) => `<tr><td>${esc(l.name)}${l.size ? ` · Size ${esc(l.size)}` : ""}</td><td>${l.qty}</td><td>${inr(l.price)}</td><td>${inr(l.price * l.qty)}</td></tr>`).join("")}</tbody></table>
-      <div class="tot"><div><span>Subtotal</span><span>${inr(o.subtotal)}</span></div>${o.discount ? `<div><span>Coupon ${esc(o.coupon)}</span><span>−${inr(o.discount)}</span></div>` : ""}<div><span>Delivery</span><span>${o.shipping ? inr(o.shipping) : "Free"}</span></div><div class="g"><span>Total</span><span>${inr(o.total)}</span></div></div>
+      <div class="tot"><div><span>Subtotal</span><span>${inr(o.subtotal)}</span></div>${o.discount ? `<div><span>${o.coupon ? `Coupon ${esc(o.coupon)}` : "Discount"}</span><span>−${inr(o.discount)}</span></div>` : ""}${o.channel === "store" ? "" : `<div><span>Delivery</span><span>${o.shipping ? inr(o.shipping) : "Free"}</span></div>`}<div class="g"><span>Total</span><span>${inr(o.total)}</span></div></div>
       <footer>JB Sports · The Fitness &amp; Sports Store · Thank you for shopping with us!</footer>
       <script>window.onload=()=>setTimeout(()=>print(),300)<\/script></body></html>`);
     w.document.close();
+  }
+
+  /* ---------- Bill on WhatsApp ----------
+     Opens WhatsApp (app or web) with the bill already typed to the customer's number; you press Send. */
+  function billText(o) {
+    const lines = o.items.map((l) => `• ${l.qty} × ${l.name}${l.size ? ` (Size ${l.size})` : ""} = ${inr(l.price * l.qty)}`);
+    return [`*JB Sports – The Fitness & Sports Store*`, `Bill #${o.id} · ${fmtDate(o.date)}`, "", `Hi ${o.customer.name.split(" ")[0]}, thank you for shopping with us! 🏆`, "",
+      ...lines, "", `Subtotal: ${inr(o.subtotal)}`, ...(o.discount ? [`Discount: −${inr(o.discount)}`] : []), ...(o.shipping ? [`Delivery: ${inr(o.shipping)}`] : []),
+      `*Total: ${inr(o.total)}*`, `Paid by: ${o.method}`, "", "Shop online anytime: " + location.origin].join("\n");
+  }
+  const billLink = (o) => `https://wa.me/91${String(o.customer.phone || "").replace(/\D/g, "").slice(-10)}?text=${encodeURIComponent(billText(o))}`;
+  function sendBill(o, win) {
+    const url = billLink(o);
+    if (win && !win.closed) win.location.href = url;
+    else if (!open(url, "_blank", "noopener")) { toast("Allow pop-ups to open WhatsApp", "error", { label: "Open WhatsApp", fn: () => open(url, "_blank", "noopener") }); return; }
+    JBData.log(db, `Sent bill #${o.id} to ${o.customer.name} on WhatsApp`); commit();
+  }
+
+  /* ---------- In-store sale ----------
+     A customer buys in the shop: their details, what they bought (size and quantity), how they paid.
+     Saving records it as a completed order, takes the items out of the website's stock, and can open
+     WhatsApp with the bill for their number. */
+  function openStoreSale() {
+    const prods = [...new Map([...live().products, ...draft().products].map((p) => [p.id, p])).values()].sort((a, b) => a.name.localeCompare(b.name));
+    const pById = (id) => prods.find((p) => p.id === id);
+    const lines = [{ id: "", size: "", qty: 1 }];
+    // what's left of a product (or one size of it) after the lines already on this bill
+    const leftFor = (id, size, skip) => {
+      const tracked = tracksSizes(id);
+      const have = tracked && size ? sizeLeft(id, size) : tracked ? 0 : stockOf(id);
+      const used = lines.reduce((a, l, i) => a + (i !== skip && l.id === id && (!tracked || l.size === size) ? l.qty : 0), 0);
+      return have - used;
+    };
+    openDrawer({
+      title: "Counter bill · customer in the shop", wide: true,
+      body: `<form id="sForm" novalidate>
+        <div class="form-section"><h3>Customer</h3>
+          <div class="form-grid">
+            <label class="field"><span>Mobile number</span><input name="phone" type="tel" inputmode="numeric" maxlength="10" placeholder="10-digit number" autocomplete="off"></label>
+            <label class="field"><span>Name</span><input name="name" maxlength="80" placeholder="Customer's name" autocomplete="off"></label>
+            <label class="field wide"><span>Email <em>(optional)</em></span><input name="email" type="email" maxlength="120" autocomplete="off"></label>
+          </div>
+          <small class="muted" id="sKnown"></small>
+        </div>
+        <div class="form-section"><h3>What they bought</h3>
+          <div class="sale-lines" id="sLines"></div>
+          <button type="button" class="btn btn--ghost btn--sm" id="sAdd">${icon("plus")}Add another item</button>
+        </div>
+        <div class="form-section"><h3>Payment</h3>
+          <div class="form-grid">
+            <div class="field"><span>Paid by</span><div class="seg" id="sPay" role="radiogroup">${[["cash", "Cash"], ["upi", "UPI"], ["card", "Card"]].map(([v, l], i) => `<button type="button" data-pay="${v}" class="${i ? "" : "is-on"}" role="radio" aria-checked="${!i}">${l}</button>`).join("")}</div></div>
+            <label class="field"><span>Discount (₹) <em>(optional)</em></span><input name="discount" type="number" min="0" placeholder="0"></label>
+            <label class="field wide"><span>Note <em>(optional)</em></span><input name="note" maxlength="200" placeholder="e.g. exchange, gift wrap"></label>
+          </div>
+        </div>
+        <div class="sale-total" id="sTotal"></div>
+        <p class="sale-err" id="sErr" role="alert"></p>
+      </form>`,
+      foot: `<button class="btn btn--ghost" data-act="close-drawer" style="margin-right:auto">Cancel</button><button class="btn btn--ghost" id="sSave">${icon("check")}Save sale</button><button class="btn btn--wa" id="sSaveWa">${icon("wa")}Save &amp; send bill</button>`,
+    });
+    const form = $("#sForm");
+    let pay = "cash";
+    const totals = () => {
+      const sub = lines.reduce((a, l) => a + (pById(l.id)?.price || 0) * l.qty, 0);
+      const disc = Math.min(sub, Math.max(0, Math.round(+form.elements.discount.value || 0)));
+      return { sub, disc, total: sub - disc };
+    };
+    const paintTotal = () => { const t = totals(); $("#sTotal").innerHTML = `<span>Subtotal <b class="mono">${inr(t.sub)}</b></span>${t.disc ? `<span>Discount <b class="mono">−${inr(t.disc)}</b></span>` : ""}<span class="sale-total__g">Total <b class="mono">${inr(t.total)}</b></span>`; };
+    const paintLines = () => {
+      $("#sLines").innerHTML = lines.map((l, i) => {
+        const p = pById(l.id), sizes = p ? sizesOf(p) : [], tracked = p && tracksSizes(p.id);
+        const max = p ? Math.max(0, leftFor(l.id, l.size, i)) : 0;
+        return `<div class="sale-line" data-i="${i}">
+          <div class="field sale-pick"><span>Product</span>${p
+            ? `<button type="button" class="sale-pick__chosen" data-l="change" title="Change product">${thumb(p.img, p.name)}<span><b>${esc(p.name)}</b><small>${inr(p.price)} · ${stockOf(p.id)} in stock</small></span><em>Change</em></button>`
+            : `<input type="search" data-l="q" placeholder="Search by name, sport or code…" autocomplete="off" aria-label="Search products"><div class="sale-pick__list" role="listbox" hidden></div>`}</div>
+          ${sizes.length ? `<label class="field"><span>Size</span><select data-l="size"><option value="">Size…</option>${sizes.map((s) => { const n = tracked ? sizeLeft(p.id, s) : null, off = tracked && n <= 0; return `<option value="${esc(s)}" ${s === l.size ? "selected" : ""} ${off ? "disabled" : ""}>${esc(s)}${tracked ? (off ? " · not available" : ` · ${n} left`) : ""}</option>`; }).join("")}</select></label>` : `<span class="field"></span>`}
+          <label class="field"><span>Qty</span><input data-l="qty" type="number" min="1" max="${max || 1}" value="${l.qty}"></label>
+          <b class="sale-line__amt mono">${p ? inr(p.price * l.qty) : "—"}</b>
+          ${lines.length > 1 ? `<button type="button" class="icon-btn icon-btn--sm icon-btn--danger" data-l="del" aria-label="Remove item">${icon("trash")}</button>` : "<span></span>"}
+        </div>`;
+      }).join("");
+      paintTotal();
+    };
+    paintLines();
+    $("#sLines").addEventListener("change", (e) => {
+      const row = e.target.closest(".sale-line"); if (!row) return;
+      const l = lines[+row.dataset.i], k = e.target.dataset.l;
+      if (k === "size") l.size = e.target.value;
+      else if (k === "qty") l.qty = Math.max(1, Math.round(+e.target.value || 1));
+      else return;
+      paintLines();
+    });
+    // product search: type a few letters, pick from the list (arrow keys + Enter work too)
+    const norm = (s) => String(s || "").toLowerCase();
+    const matches = (q) => {
+      const words = norm(q).split(/\s+/).filter(Boolean);
+      return prods.filter((x) => { const hay = norm(`${x.name} ${x.sport} ${x.id} ${x.tag || ""}`); return words.every((w) => hay.includes(w)); })
+        .sort((a, b) => (stockOf(b.id) > 0) - (stockOf(a.id) > 0)).slice(0, 8);
+    };
+    const showList = (input) => {
+      const list = input.nextElementSibling, found = matches(input.value);
+      list.hidden = false;
+      list.innerHTML = found.length ? found.map((x, j) => { const n = stockOf(x.id); return `<button type="button" role="option" class="sale-pick__opt${j === 0 ? " is-hl" : ""}" data-pick="${x.id}" ${n <= 0 ? "disabled" : ""}>${thumb(x.img, x.name)}<span><b>${esc(x.name)}</b><small>${esc(draft().categories.find((c) => c.slug === x.sport)?.name || x.sport)} · ${inr(x.price)}</small></span><em class="${n <= 0 ? "is-out" : n <= 5 ? "is-low" : ""}">${n <= 0 ? "Sold out" : `${n} left`}</em></button>`; }).join("")
+        : `<p class="sale-pick__none">No product matches “${esc(input.value)}”</p>`;
+    };
+    const pick = (row, id) => { const l = lines[+row.dataset.i]; l.id = id; l.size = ""; l.qty = 1; paintLines(); const next = $(`.sale-line[data-i="${row.dataset.i}"] [data-l="size"]`); next?.focus(); };
+    $("#sLines").addEventListener("input", (e) => { if (e.target.dataset.l === "q") showList(e.target); });
+    $("#sLines").addEventListener("focusin", (e) => { if (e.target.dataset.l === "q") showList(e.target); });
+    $("#sLines").addEventListener("focusout", (e) => { if (e.target.dataset.l === "q") setTimeout(() => { if (!e.target.parentNode?.contains(document.activeElement)) e.target.nextElementSibling && (e.target.nextElementSibling.hidden = true); }, 150); });
+    $("#sLines").addEventListener("keydown", (e) => {
+      if (e.target.dataset.l !== "q") return;
+      const opts = $$(".sale-pick__opt:not([disabled])", e.target.parentNode), at = opts.findIndex((o) => o.classList.contains("is-hl"));
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); const n = opts[(at + (e.key === "ArrowDown" ? 1 : -1) + opts.length) % opts.length]; opts.forEach((o) => o.classList.toggle("is-hl", o === n)); n?.scrollIntoView({ block: "nearest" }); }
+      if (e.key === "Enter") { e.preventDefault(); const o = opts[Math.max(0, at)]; if (o) pick(e.target.closest(".sale-line"), o.dataset.pick); }
+    });
+    $("#sLines").addEventListener("click", (e) => {
+      const opt = e.target.closest("[data-pick]");
+      if (opt) return pick(opt.closest(".sale-line"), opt.dataset.pick);
+      const ch = e.target.closest('[data-l="change"]');
+      if (ch) { const i = +ch.closest(".sale-line").dataset.i; lines[i].id = ""; lines[i].size = ""; paintLines(); $(`.sale-line[data-i="${i}"] [data-l="q"]`)?.focus(); return; }
+      const b = e.target.closest('[data-l="del"]'); if (!b) return; lines.splice(+b.closest(".sale-line").dataset.i, 1); paintLines();
+    });
+    $("#sAdd").onclick = () => { lines.push({ id: "", size: "", qty: 1 }); paintLines(); $(`.sale-line[data-i="${lines.length - 1}"] [data-l="q"]`)?.focus(); };
+    setTimeout(() => form.elements.phone.focus(), 300);
+    form.elements.discount.addEventListener("input", paintTotal);
+    $("#sPay").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; pay = b.dataset.pay; $$("#sPay button").forEach((x) => { x.classList.toggle("is-on", x === b); x.setAttribute("aria-checked", x === b); }); };
+    // a returning customer: fill in their name and email from their last order
+    form.elements.phone.addEventListener("input", (e) => {
+      e.target.value = e.target.value.replace(/\D/g, "").slice(0, 10);
+      const prev = e.target.value.length === 10 && db.orders.find((o) => (o.customer.phone || "").slice(-10) === e.target.value);
+      $("#sKnown").textContent = prev ? `Returning customer: ${prev.customer.name}, ${customers().find((c) => c.key === (prev.customer.email || prev.customer.phone || prev.customer.name))?.orders.length || 1} order(s) before` : "";
+      if (prev) { if (!form.elements.name.value) form.elements.name.value = prev.customer.name; if (!form.elements.email.value && prev.customer.email) form.elements.email.value = prev.customer.email; }
+    });
+
+    const save = async (withBill) => {
+      clearErrs(form); $("#sErr").textContent = "";
+      const f = form.elements;
+      let bad = false;
+      if (!/^[6-9]\d{9}$/.test(f.phone.value)) { fieldErr(form, "phone", "Enter a 10-digit mobile number"); bad = true; }
+      if (f.name.value.trim().length < 2) { fieldErr(form, "name", "Enter the customer's name"); bad = true; }
+      const chosen = lines.filter((l) => l.id);
+      if (!chosen.length) { $("#sErr").textContent = "Add at least one product."; bad = true; }
+      const noSize = chosen.find((l) => sizesOf(pById(l.id)).length && !l.size);
+      if (noSize) { $("#sErr").textContent = `Choose a size for ${pById(noSize.id).name}.`; bad = true; }
+      if (bad) return;
+      const win = withBill ? open("about:blank", "_blank") : null; // opened now, while the click still counts, so pop-up blockers allow it
+      const btns = [$("#sSave"), $("#sSaveWa")]; btns.forEach((b) => b.classList.add("is-busy"));
+      try {
+        const o = await JBData.adminStoreSale({ customer: { name: f.name.value.trim(), phone: f.phone.value, email: f.email.value.trim() }, items: chosen.map((l) => ({ id: l.id, size: l.size, qty: l.qty })), discount: totals().disc, payment: pay, note: f.note.value.trim() });
+        db = JBData.load();
+        if (withBill) sendBill(o, win);
+        refreshChrome(); closeDrawer();
+        ui.orders.status = "all"; if (current === "orders") rerender(); else location.hash = "#/orders";
+        toast(`Bill #${o.id} saved: ${inr(o.total)}. Stock updated on the website`, "ok", withBill ? null : { label: "Send bill", fn: () => sendBill(o) });
+      } catch (err) {
+        if (win) win.close();
+        btns.forEach((b) => b.classList.remove("is-busy"));
+        $("#sErr").textContent = err.message;
+        if (err.message && /stock/i.test(err.message)) { db = JBData.load(); paintLines(); }
+      }
+    };
+    $("#sSave").onclick = () => save(false);
+    $("#sSaveWa").onclick = () => save(true);
   }
 
   /* ---------- Drawer ---------- */
@@ -341,14 +515,14 @@
     return `<svg class="kpi__spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none"><path d="M${pts.join("L")}" stroke="url(#sparkGrad)" vector-effect="non-scaling-stroke"/></svg>`;
   };
   const delta = (v, label) => `<span class="kpi__delta ${v >= 0 ? "up" : "down"}">${v >= 0 ? "▲" : "▼"} ${Math.abs(v)}% <span class="muted">${label}</span></span>`;
-  const statusPill = (s) => `<span class="status status--${s}"><i class="dot"></i>${s === "pending" ? "awaiting payment" : s}</span>`;
+  const statusPill = (s, o) => `<span class="status status--${s}"><i class="dot"></i>${s === "pending" ? "awaiting payment" : o?.channel === "store" && s === "delivered" ? "completed · in store" : s}</span>`;
 
   /* ---------- Views ---------- */
   // how an order was paid: from the checkout's own record (payType), or read from the method label on older orders
   const payType = (o) => o.payType || (/cash on delivery|\bcod\b/i.test(o.method || "") ? "cod" : /upi/i.test(o.method || "") ? "upi" : /net ?banking/i.test(o.method || "") ? "netbanking" : /visa|master|rupay|amex|card|••••/i.test(o.method || "") ? "card" : "other");
   // the store takes UPI (checked by hand) and cash on delivery; cards and net banking arrive with a payment gateway
-  const PAY_TYPES = [["all", "All payments"], ["cod", "Cash on delivery"], ["upi", "UPI"]];
-  const payMatch = (o, f) => f === "all" || (f === "paid" ? ["upi", "card", "netbanking"].includes(payType(o)) : payType(o) === f);
+  const PAY_TYPES = [["all", "All payments"], ["cod", "Cash on delivery"], ["upi", "UPI"], ["store", "In store"], ["quick", "⚡ Quick delivery"]];
+  const payMatch = (o, f) => f === "all" || (f === "quick" ? o.speed === "local" : f === "store" ? o.channel === "store" :f === "paid" ? ["upi", "card", "netbanking"].includes(payType(o)) : payType(o) === f && o.channel !== "store");
   const ui = { orders: { status: "all", pay: "all", q: "", sel: new Set() }, products: { q: "", sport: "all", status: "all", view: "table" }, customers: { q: "" } };
 
   const VIEWS = {
@@ -497,10 +671,10 @@
         const checks = toCheck().length;
         return `
         <div class="page-head"><div><h2>Orders</h2><p>${db.orders.length} orders · status changes apply instantly</p></div>
-          <div class="page-head__actions"><button class="btn btn--ghost" data-act="export-csv">${icon("download")}Export CSV</button><button class="btn btn--wa" data-act="new-scheme">${icon("wa")}Send offer scheme</button></div></div>
+          <div class="page-head__actions"><button class="btn btn--ghost" data-act="export-csv">${icon("download")}Export CSV</button><button class="btn btn--wa" data-act="new-scheme">${icon("wa")}Send offer scheme</button><button class="btn btn--primary" data-act="store-sale" title="Bill a customer who's buying in the shop">${icon("plus")}Counter bill</button></div></div>
         ${checks ? `<button class="pay-strip" data-act="orders-filter" data-s="pending">${icon("rupee")}<span><b>${checks} UPI payment${checks === 1 ? "" : "s"} to check</b>Find the amount and reference number in your bank or UPI app, then confirm each order</span><span class="pay-strip__go">Check now ${icon("arrow")}</span></button>` : ""}
         ${schemeStrip()}
-        <div class="tabs" id="orderTabs">${["all", "pending", ...STATUSES, "cancelled"].map((s) => `<button data-status="${s}" class="${ui.orders.status === s ? "is-on" : ""}">${s === "all" ? "All" : s === "pending" ? "Awaiting payment" : s[0].toUpperCase() + s.slice(1)} <small>${counts[s]}</small></button>`).join("")}</div>
+        <div class="tabs" id="orderTabs">${["all", "pending", ...STATUSES, "cancelled"].map((s) => `<button data-status="${s}" class="${ui.orders.status === s ? "is-on" : ""}">${s === "all" ? "All" : s === "pending" ? "Awaiting payment" : s === "delivered" ? "Completed" : s[0].toUpperCase() + s.slice(1)} <small>${counts[s]}</small></button>`).join("")}</div>
         <div class="toolbar"><label class="search">${icon("search")}<input id="orderSearch" placeholder="Search order ID, customer, city…" value="${esc(ui.orders.q)}"></label>
           <div class="seg seg--sm paytypes" id="payTabs" role="group" aria-label="Filter by payment type">${PAY_TYPES.map(([k, l]) => `<button data-pay="${k}" class="${ui.orders.pay === k ? "is-on" : ""}">${l} <small>${db.orders.filter((o) => payMatch(o, k)).length}</small></button>`).join("")}</div></div>
         <div class="bulk" id="bulkBar" hidden></div>
@@ -512,17 +686,17 @@
         const paint = () => {
           const q = ui.orders.q.toLowerCase();
           const rows = db.orders.filter((o) => (ui.orders.status === "all" || o.status === ui.orders.status) && payMatch(o, ui.orders.pay) &&
-            (!q || [o.id, o.customer.name, o.customer.email, o.customer.city].join(" ").toLowerCase().includes(q))).slice(0, 200);
+            (!q || [o.id, o.customer.name, o.customer.email, o.customer.phone, o.customer.city].join(" ").toLowerCase().includes(q))).slice(0, 200);
           $("#orderRows", v).innerHTML = rows.map((o, i) => `<tr class="is-click" style="--r-i:${Math.min(i, 20)}" data-act="open-order" data-id="${o.id}">
             <td class="no-open"><input type="checkbox" class="sel" data-sel="${o.id}" ${ui.orders.sel.has(o.id) ? "checked" : ""} aria-label="Select order ${o.id}"></td>
             <td><b class="mono">#${o.id}</b><small>${fmtDate(o.date)} · ${fmtTime(o.date)}${o.demo ? " · demo" : ""}</small></td>
-            <td><b>${esc(o.customer.name)}</b><small>${esc(o.customer.city)}, ${esc(o.customer.state)}</small></td>
+            <td><b>${esc(o.customer.name)}</b><small>${o.channel === "store" ? `In store · ${esc(o.customer.phone || "")}` : o.speed === "local" ? `<span class="quick-tag">⚡ Quick · ${o.geo ? o.geo.km.toFixed(1) + " km" : "nearby"}</span>` : `${esc(o.customer.city)}, ${esc(o.customer.state)}`}</small></td>
             <td>${o.items.reduce((a, l) => a + l.qty, 0)} item${o.items.reduce((a, l) => a + l.qty, 0) === 1 ? "" : "s"}<small>${esc(o.items[0]?.name || "")}${o.items.length > 1 ? ` +${o.items.length - 1}` : ""}</small></td>
             <td>${payType(o) === "cod" ? `<span class="paybadge paybadge--cod"><i></i>Cash on delivery</span>`
               : o.status === "pending" ? `<small style="color:var(--ink-2)">${esc(o.method)}</small>${o.paymentStatus === "submitted" ? `<span class="chip chip--orange">Ref ${esc(o.utr)}: check</span>` : `<small>Not paid yet</small>`}`
               : o.paymentStatus === "paid" ? `<span class="paybadge paybadge--paid"><i></i>Paid</span><small style="color:var(--ink-2)">${esc(o.method)}</small>`
               : `<small style="color:var(--ink-2)">${esc(o.method)}</small>`}</td>
-            <td>${statusPill(o.status)}</td><td style="text-align:right"><b class="mono">${inr(o.total)}</b></td></tr>`).join("")
+            <td>${statusPill(o.status, o)}</td><td style="text-align:right"><b class="mono">${inr(o.total)}</b></td></tr>`).join("")
             || `<tr><td colspan="7"><div class="empty"><div class="empty__icon">${icon("orders")}</div><b>No orders match</b><span>Try another status, payment type or search.</span></div></td></tr>`;
         };
         // select several orders and move them along together
@@ -780,7 +954,7 @@
         const paint = () => {
           const q = ui.customers.q.toLowerCase();
           const rows = customers().filter((c) => !q || [c.name, c.email, c.city].join(" ").toLowerCase().includes(q));
-          $("#custRows", v).innerHTML = rows.map((c, i) => `<tr class="is-click" style="--r-i:${Math.min(i, 20)}" data-act="open-customer" data-email="${esc(c.email)}">
+          $("#custRows", v).innerHTML = rows.map((c, i) => `<tr class="is-click" style="--r-i:${Math.min(i, 20)}" data-act="open-customer" data-email="${esc(c.key)}">
             <td><div class="cell-prod"><span class="thumb" style="border-radius:50%;background:linear-gradient(135deg,#175893,#38bdf8);color:#fff">${initials(c.name)}</span><div><b>${esc(c.name)}</b><small>${esc(c.email)}</small></div></div></td>
             <td>${esc(c.city)}<small>${esc(c.state)}</small></td><td>${c.orders.length}</td><td><b class="mono">${inr(c.spent)}</b></td><td>${timeAgo(c.last)}</td></tr>`).join("")
             || `<tr><td colspan="5"><div class="empty"><b>No customers yet</b></div></td></tr>`;
@@ -882,8 +1056,9 @@
       render() {
         const bytes = JBData.dataBytes();
         const upiSet = db.settings?.upi || {}, LP = db.content.live?.payments || {}, upiOn = !!LP.qrImg || UPI_RE.test(LP.upiId || "");
+        const dl = { enabled: false, radiusKm: 10, fee: 49, freeAbove: 999, eta: "within 2 hours", ...(db.settings?.delivery || {}) };
         const demo = db.orders.filter((o) => o.demo).length;
-        return `<div class="page-head"><div><h2>Settings</h2><p>Appearance, data and backups</p></div></div>
+        return `<div class="page-head"><div><h2>Settings</h2><p>WhatsApp number, home delivery, payments, appearance, data and backups</p></div></div>
         <div class="grid-2">
           <div class="stack">
             <div class="card"><div class="card__head"><div><h3>Website theme</h3><small>The skin every visitor sees. On the website, visitors can only switch light and dark.</small></div>
@@ -894,6 +1069,27 @@
               <p class="muted" style="margin-top:12px;font-size:13px">Saved to your draft. Preview it, then Publish to switch the live store.</p></div>
             <div class="card"><div class="card__head"><h3>Admin appearance</h3></div>
               <div class="seg" id="themeSeg"><button data-t="dark" class="${html.dataset.theme === "dark" ? "is-on" : ""}">Dark</button><button data-t="light" class="${html.dataset.theme === "light" ? "is-on" : ""}">Light</button></div></div>
+            <div class="card wide-card"><div class="card__head"><div><h3>⚡ Quick home delivery</h3><small>Deliver from your shop to customers nearby, like a quick-commerce app. Customers drop a pin on a map at checkout; only pins inside the circle can order.</small></div>${dl.enabled && dl.lat ? `<span class="chip chip--green">On · ${dl.radiusKm} km</span>` : `<span class="chip">Off</span>`}</div>
+              <form id="dlForm" class="form-grid" novalidate>
+                <button type="button" class="builtin__item wide" role="switch" aria-checked="${!!dl.enabled}" id="dlOn"><span><b>Offer quick home delivery at checkout</b><small>Shows as a third delivery option next to standard and express</small></span><span class="switch"><i></i></span></button>
+                <div class="field wide"><span>Store location <em>click the map or drag the pin to your shop's door</em></span>
+                  <div class="dl-tools"><button type="button" class="btn btn--ghost btn--sm" id="dlHere">${icon("globe")}I'm at the shop: use this device's location</button>
+                    <div class="sale-pick dl-search"><input type="search" id="dlSearch" placeholder="Search your shop's address or area…" autocomplete="off"><div class="sale-pick__list" id="dlResults" hidden></div></div></div>
+                  <div class="dl-map" id="dlMap"></div>
+                  <small class="muted" id="dlWhere">${dl.lat ? `Pin: ${(+dl.lat).toFixed(5)}, ${(+dl.lng).toFixed(5)}` : "No location set yet"}</small></div>
+                <label class="field"><span>Delivery radius (km)</span><input name="radiusKm" type="number" min="1" max="50" step="0.5" value="${dl.radiusKm}"></label>
+                <label class="field"><span>Delivery time shown to customers</span><input name="eta" maxlength="40" value="${esc(dl.eta)}" placeholder="within 2 hours"></label>
+                <label class="field"><span>Delivery fee (₹)</span><input name="fee" type="number" min="0" value="${dl.fee}"></label>
+                <label class="field"><span>Free delivery above (₹) <em>0 = never free</em></span><input name="freeAbove" type="number" min="0" value="${dl.freeAbove}"></label>
+                <div class="wide"><button class="btn btn--primary">${icon("check")}Save delivery settings</button></div>
+              </form></div>
+            <div class="card"><div class="card__head"><div><h3>WhatsApp number</h3><small>Used by the website's WhatsApp chat button, the header icon and "Need help?" on order tracking</small></div>${live().whatsapp?.enabled === false ? `<span class="chip">Chat button hidden</span>` : `<span class="chip chip--green">On the website</span>`}</div>
+              <form id="waForm" class="form-grid" novalidate>
+                <label class="field"><span>WhatsApp number <em>(10 digits, or with 91)</em></span><input name="wa" type="tel" inputmode="numeric" maxlength="13" value="${esc(String(live().whatsapp?.number || "").replace(/^91(?=\d{10}$)/, ""))}" placeholder="9876543210"></label>
+                <div class="field"><span>Check it</span><a class="btn btn--ghost" id="waCheck" target="_blank" rel="noopener">${icon("wa")}Open chat</a></div>
+                <div class="wide" style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn--primary">${icon("check")}Save number</button></div>
+              </form>
+              <p class="muted" style="margin-top:12px;font-size:13px">Applies to the website straight away, without publishing. The greeting text is in Homepage → Page content → WhatsApp.</p></div>
             <div class="card"><div class="card__head"><div><h3>UPI payments</h3><small>The scanner and UPI ID are set on the <a href="#/payments">Payments</a> page. You confirm each payment in Orders.</small></div>${upiOn ? `<span class="chip chip--green">On</span>` : `<span class="chip">Off: cash on delivery only</span>`}</div>
               <form id="upiForm" class="form-grid" novalidate>
                 <label class="field"><span>Reserve unpaid orders for</span><select name="hold">${[[30, "30 minutes"], [60, "1 hour"], [120, "2 hours"], [240, "4 hours"], [720, "12 hours"], [1440, "24 hours"]].map(([m, l]) => `<option value="${m}" ${(+upiSet.holdMinutes || 120) === m ? "selected" : ""}>${l}</option>`).join("")}</select></label>
@@ -917,6 +1113,61 @@
       mount(v) {
         requestAnimationFrame(() => requestAnimationFrame(() => $$(".meter span", v).forEach((s) => (s.style.width = s.dataset.w + "%"))));
         $("#themeSeg", v).onclick = (e) => { const b = e.target.closest("button"); if (b) setTheme(b.dataset.t); };
+        // Quick home delivery: store pin, radius, fee. Saved with the store settings; the website reads it on its next load.
+        {
+          const f = $("#dlForm", v), cur = { ...(db.settings?.delivery || {}) };
+          let pt = cur.lat ? { lat: +cur.lat, lng: +cur.lng } : null, m = null;
+          const radius = () => Math.max(1, Math.min(50, +f.radiusKm.value || 10));
+          const setPt = (p) => { pt = { lat: +(+p.lat).toFixed(6), lng: +(+p.lng).toFixed(6) }; $("#dlWhere", v).textContent = `Pin: ${pt.lat.toFixed(5)}, ${pt.lng.toFixed(5)} · the green circle is your ${radius()} km delivery area`; m?.area(pt, radius()); };
+          $("#dlOn", v).onclick = (e) => { const b = e.currentTarget; b.setAttribute("aria-checked", b.getAttribute("aria-checked") !== "true"); };
+          JBMap.pinMap($("#dlMap", v), { center: pt || { lat: 20.5937, lng: 78.9629 }, pin: pt, store: pt, radiusKm: radius(), onMove: setPt })
+            .then((x) => { m = x; if (!pt) x.map.setZoom(5); else x.fit(); })
+            .catch((err) => ($("#dlMap", v).innerHTML = `<p class="muted" style="padding:20px">${esc(err.message)}</p>`));
+          f.radiusKm.addEventListener("input", () => { if (pt) { m?.area(pt, radius()); setPt(pt); } });
+          $("#dlHere", v).onclick = async (e) => {
+            const b = e.currentTarget; b.classList.add("is-busy");
+            try { const p = await JBMap.myLocation(); m?.set(p, 17); if (!m) setPt(p); if (p.accuracy > 150) toast(`Location is approximate (±${Math.round(p.accuracy)} m). Drag the pin onto the shop's door`, "info"); }
+            catch (err) { toast(err.message, "error"); }
+            b.classList.remove("is-busy");
+          };
+          let qt = 0;
+          $("#dlSearch", v).addEventListener("input", (e) => {
+            clearTimeout(qt);
+            const q = e.target.value.trim(), box = $("#dlResults", v);
+            if (q.length < 3) { box.hidden = true; return; }
+            qt = setTimeout(async () => {
+              try {
+                const found = await JBMap.search(q, pt);
+                box.innerHTML = found.length ? found.map((x, i) => `<button type="button" class="sale-pick__opt" data-i="${i}"><span><b>${esc(x.label.split(",").slice(0, 2).join(","))}</b><small>${esc(x.label)}</small></span></button>`).join("") : `<p class="sale-pick__none">Nothing found. Try the area or a landmark</p>`;
+                box.hidden = false;
+                box.onclick = (ev) => { const b = ev.target.closest("[data-i]"); if (!b) return; box.hidden = true; m?.set(found[+b.dataset.i], 17); };
+              } catch (err) { box.innerHTML = `<p class="sale-pick__none">${esc(err.message)}</p>`; box.hidden = false; }
+            }, 700);
+          });
+          f.onsubmit = (e) => {
+            e.preventDefault(); clearErrs(f);
+            const on = $("#dlOn", v).getAttribute("aria-checked") === "true";
+            if (on && !pt) { toast("Set the store location on the map first", "error"); return; }
+            const fee = Math.max(0, Math.round(+f.fee.value || 0)), freeAbove = Math.max(0, Math.round(+f.freeAbove.value || 0));
+            db.settings = db.settings || {};
+            db.settings.delivery = { enabled: on, ...(pt || {}), radiusKm: radius(), fee, freeAbove, eta: f.eta.value.trim() || "within 2 hours" };
+            JBData.log(db, on ? `Quick home delivery on: ${radius()} km, ₹${fee}` : "Quick home delivery turned off");
+            commit(on ? `Quick home delivery is on for ${radius()} km around the shop` : "Quick home delivery is off") && rerender();
+          };
+        }
+        // WhatsApp number: saved to the live website and the draft together, so it changes at once
+        const waForm = $("#waForm", v);
+        const waNum = () => { const d = waForm.elements.wa.value.replace(/\D/g, ""); return d.length === 10 ? "91" + d : d; };
+        const waPaint = () => ($("#waCheck", v).href = `https://wa.me/${waNum()}`);
+        waPaint(); waForm.elements.wa.addEventListener("input", waPaint);
+        waForm.onsubmit = (e) => {
+          e.preventDefault(); clearErrs(waForm);
+          const n = waNum();
+          if (!/^91[6-9]\d{9}$/.test(n)) return fieldErr(waForm, "wa", "Enter a 10-digit Indian mobile number");
+          [live(), draft()].forEach((c) => (c.whatsapp = { enabled: true, message: "Hi JB Sports! I have a question about…", ...(c.whatsapp || {}), number: n }));
+          JBData.log(db, `WhatsApp number changed to +${n}`);
+          commit(`WhatsApp number saved: +${n}. It's on the website now`) && rerender();
+        };
         const upiForm = $("#upiForm", v);
         upiForm.onsubmit = (e) => e.preventDefault();
         upiForm.elements.hold.onchange = (e) => {
@@ -948,6 +1199,8 @@
   /* ---------- Shared bits used by views ---------- */
   function stockStepper(p) {
     const n = stockOf(p.id);
+    // counted per size: the total is the sum, so it's changed size by size in the product form
+    if (tracksSizes(p.id)) return `<button class="stepper stepper--sizes${n <= 0 ? " is-out" : n <= 5 ? " is-low" : ""}" data-act="edit-product" data-id="${p.id}" title="${esc(sizesOf(p).map((s) => `${s}: ${sizeLeft(p.id, s)}`).join(" · "))}"><span>${n}</span><small>by size</small></button>`;
     return `<span class="stepper${n <= 0 ? " is-out" : n <= 5 ? " is-low" : ""}" data-stock="${p.id}"><button data-act="stock" data-id="${p.id}" data-d="-1" aria-label="Less stock">−</button><span>${n}</span><button data-act="stock" data-id="${p.id}" data-d="1" aria-label="More stock">+</button></span>`;
   }
   function donut(entries, label = "30 days") {
@@ -1017,8 +1270,8 @@
   function customers() {
     const m = new Map();
     db.orders.forEach((o) => {
-      const k = o.customer.email || o.customer.name;
-      const c = m.get(k) || { ...o.customer, orders: [], spent: 0, last: o.date };
+      const k = o.customer.email || o.customer.phone || o.customer.name; // in-store customers may have only a phone number
+      const c = m.get(k) || { ...o.customer, key: k, orders: [], spent: 0, last: o.date };
       c.orders.push(o);
       if (isSale(o)) c.spent += o.total;
       if (o.date > c.last) c.last = o.date;
@@ -1269,7 +1522,15 @@
       fr.readAsDataURL(file);
     });
   }
-  function compressImage(file, max = 900) {
+  /* Photos are resized and compressed here, then saved on the server as a file; the store keeps only the
+     returned address (/photos/…). Keeping the photo itself in the store data made every save carry all the
+     photos, until saves went over the server's size limit and stopped reaching the website. */
+  async function compressImage(file, max = 900) {
+    const dataUrl = await shrinkImage(file, max);
+    try { return await JBData.uploadPhoto(dataUrl); }
+    catch (err) { throw new Error(`The photo couldn't be uploaded: ${err.message}`); }
+  }
+  function shrinkImage(file, max) {
     return new Promise((resolve, reject) => {
       if (!file.type.startsWith("image/")) return reject(new Error("Please choose an image file"));
       const fr = new FileReader();
@@ -1334,15 +1595,22 @@
             <label class="field"><span>Sport</span><select name="sport">${cats.map((c) => `<option value="${c.slug}" ${p?.sport === c.slug ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label>
             <label class="field"><span>Sizes</span><select name="type">${TYPES.map(([v, l]) => `<option value="${v}" ${type === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
           </div>
+          <div class="form-grid" id="jerseyStyle"${type === "jersey" ? "" : " hidden"}>
+            <label class="field"><span>Sleeve <em>jersey style</em></span><select name="sleeve"><option value="">Not set</option>${SLEEVES.map(([v, l]) => `<option value="${v}" ${p?.sleeve === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+            <label class="field"><span>Neck <em>jersey style</em></span><select name="neck"><option value="">Not set</option>${NECKS.map(([v, l]) => `<option value="${v}" ${p?.neck === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+          </div>
           <label class="field"><span>Description <em>(optional)</em></span><textarea name="description" rows="3" maxlength="400" placeholder="What makes it great (shown on the product page)">${esc(p?.description || "")}</textarea></label>
         </div>
         <div class="form-section"><h3>Price & stock</h3>
           <div class="form-grid">
             <label class="field"><span>Selling price (₹)</span><input name="price" type="number" min="1" value="${p?.price || ""}" placeholder="2499"></label>
             <label class="field"><span>MRP (₹) <em id="offHint"></em></span><input name="mrp" type="number" min="1" value="${p?.mrp || ""}" placeholder="2999"></label>
-            <label class="field"><span>Stock</span><input name="stock" type="number" min="0" value="${p ? stockOf(p.id) : 20}"></label>
+            <label class="field" id="stockOne"${type === "one" ? "" : " hidden"}><span>Stock</span><input name="stock" type="number" min="0" value="${p ? stockOf(p.id) : 20}"></label>
             <label class="field"><span>Badge <em>(optional)</em></span><input name="tag" value="${esc(p?.tag || "")}" placeholder="new, best seller…" maxlength="18"></label>
           </div>
+          <div class="field" id="sizeStock"${type === "one" ? " hidden" : ""}><span>Quantity per size <em>leave a size empty if you don't have it: customers can't pick it</em></span>
+            <div class="sizegrid" id="sizeGrid"></div>
+            <small class="muted" id="sizeNote"></small></div>
         </div>
         <div class="form-section"><h3>Where it shows</h3>
           <div class="checks">${Object.entries(LIST_LABELS).map(([k, l]) => `<label class="check"><input type="checkbox" name="lists" value="${k}" ${p?.lists?.includes(k) ? "checked" : ""}>${l}</label>`).join("")}</div>
@@ -1365,6 +1633,22 @@
     paint();
     form.addEventListener("input", paint);
     mountPicker(form, paint);
+
+    // quantity per size: filled from the stock kept per size (empty = that size isn't available)
+    const paintSizes = () => {
+      const t = form.elements.type.value, list = SIZE_LISTS[t] || [];
+      $("#stockOne").hidden = t !== "one";
+      $("#sizeStock").hidden = t === "one";
+      $("#jerseyStyle").hidden = t !== "jersey";
+      const tracked = p && tracksSizes(p.id);
+      $("#sizeGrid").innerHTML = list.map((s) => {
+        const v = tracked && sizeKey(p.id, s) in db.stock && db.stock[sizeKey(p.id, s)] > 0 ? db.stock[sizeKey(p.id, s)] : "";
+        return `<label class="sizegrid__cell"><b>${esc(s)}</b><input type="number" min="0" max="9999" inputmode="numeric" data-size="${esc(s)}" value="${v}" placeholder="—" aria-label="Quantity in size ${esc(s)}"></label>`;
+      }).join("");
+      $("#sizeNote").textContent = p && !tracked && stockOf(p.id) > 0 && list.length ? `Right now ${stockOf(p.id)} are in stock without sizes. Enter the count for each size you have.` : "";
+    };
+    paintSizes();
+    form.elements.type.addEventListener("change", paintSizes);
 
     // extra gallery photos: upload (compressed) or pick from the library, reorder, remove
     const gallery = [...(p?.images || [])];
@@ -1400,17 +1684,29 @@
       if (name.length < 3) { fieldErr(form, "name", "Give the product a name"); bad = true; }
       if (!(price > 0)) { fieldErr(form, "price", "Enter a price"); bad = true; }
       if (mrp < price) { fieldErr(form, "mrp", "MRP can't be lower than the price"); bad = true; }
+      const t = f.type.value;
+      const sizeQty = $$("#sizeGrid input", form).map((i) => [i.dataset.size, i.value.trim() === "" ? 0 : Math.max(0, Math.round(+i.value || 0))]);
+      if (t !== "one" && !$$("#sizeGrid input", form).some((i) => i.value.trim() !== "")) {
+        $("#sizeStock").classList.add("has-error");
+        $("#sizeStock").insertAdjacentHTML("beforeend", `<small class="err">Enter how many you have for at least one size (0 is fine)</small>`);
+        bad = true;
+      }
       if (bad) { $(".has-error input, .has-error select", form)?.focus(); return; }
-      const sport = f.sport.value, t = f.type.value;
+      const sport = f.sport.value;
       const art = t === "one" ? ((cats.find((c) => c.slug === sport) || {}).art || "ball") : t;
       const data = { name, sport, art, price, mrp, tag: f.tag.value.trim(), description: f.description.value.trim(), lists: $$('input[name="lists"]:checked', form).map((x) => x.value), status: f.active.checked ? "active" : "hidden", img: f.img.value, images: gallery };
+      if (t === "jersey") { data.sleeve = f.sleeve.value; data.neck = f.neck.value; }
+      else if (p) { delete p.sleeve; delete p.neck; }
       if (p) { Object.assign(p, data); JBData.log(db, `Edited product “${name}”`); }
       else {
         const np = { id: JBData.uid("p"), color: "#2f7cc8", ...data };
         draft().products.unshift(np); newId = np.id;
         JBData.log(db, `Added product “${name}”`);
       }
-      db.stock[p ? p.id : newId] = stock;
+      const pid = p ? p.id : newId;
+      Object.keys(db.stock).filter((k) => k.startsWith(`${pid}::`)).forEach((k) => delete db.stock[k]); // sizes are rewritten below
+      if (t === "one") db.stock[pid] = stock;
+      else { sizeQty.forEach(([s, n]) => (db.stock[sizeKey(pid, s)] = n)); syncTotal(pid); }
       if (commit(p ? "Product updated in draft" : "Product added to draft", previewAction)) { closeDrawer(); rerender(); }
     };
   }
@@ -1546,17 +1842,20 @@
       body: `<div class="form-section"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px">${statusPill(o.status)}<small class="muted">${fmtDate(o.date)} · ${fmtTime(o.date)}${o.demo ? " · demo order" : ""}</small></div>
           ${o.status === "cancelled" || pending ? "" : `<div class="flow">${STATUSES.map((s, i) => `<span class="${i <= idx ? "is-done" : ""}">${s[0].toUpperCase() + s.slice(1)}</span>`).join("")}</div>`}</div>
         <div class="form-section"><h3>Items</h3><div class="order-items">${o.items.map((l) => { const p = productById(l.id); return `<div class="order-item">${thumb(p ? productImg(p) : "", l.name)}<div><b>${esc(l.name)}</b><small class="muted" style="display:block">${l.size ? `Size ${esc(l.size)} · ` : ""}Qty ${l.qty} × ${inr(l.price)}</small></div><b class="mono">${inr(l.price * l.qty)}</b></div>`; }).join("")}</div></div>
-        <div class="form-section"><h3>Payment</h3><dl class="kv"><dt>Subtotal</dt><dd class="mono">${inr(o.subtotal)}</dd>${o.discount ? `<dt>Coupon ${esc(o.coupon)}</dt><dd class="mono" style="color:var(--ok)">−${inr(o.discount)}</dd>` : ""}<dt>Delivery${o.speed === "express" ? " (express)" : ""}</dt><dd class="mono">${o.shipping ? inr(o.shipping) : "Free"}</dd><dt class="total">Total</dt><dd class="total mono">${inr(o.total)}</dd><dt>Method</dt><dd>${esc(o.method)}</dd></dl></div>
+        <div class="form-section"><h3>Payment</h3><dl class="kv"><dt>Subtotal</dt><dd class="mono">${inr(o.subtotal)}</dd>${o.discount ? `<dt>Coupon ${esc(o.coupon)}</dt><dd class="mono" style="color:var(--ok)">−${inr(o.discount)}</dd>` : ""}<dt>Delivery${o.speed === "express" ? " (express)" : o.speed === "local" ? " (quick)" : ""}</dt><dd class="mono">${o.shipping ? inr(o.shipping) : "Free"}</dd><dt class="total">Total</dt><dd class="total mono">${inr(o.total)}</dd><dt>Method</dt><dd>${esc(o.method)}</dd></dl></div>
         <div class="form-section"><h3>Shipping &amp; tracking</h3><p class="muted small" style="margin:-4px 0 10px">The customer sees these on their Track order page.</p><div class="form-grid"><label class="field"><span>Courier</span><input data-ship="courier" list="courierList" value="${esc(o.courier || "")}" placeholder="e.g. Delhivery"></label><label class="field"><span>Tracking / AWB number</span><input data-ship="awb" value="${esc(o.awb || "")}" placeholder="e.g. 1234567890"></label><label class="field wide"><span>Tracking link <em>(optional)</em></span><input data-ship="trackUrl" type="url" value="${esc(o.trackUrl || "")}" placeholder="https://…"></label></div><datalist id="courierList"><option>Delhivery</option><option>Blue Dart</option><option>DTDC</option><option>Ekart</option><option>India Post</option><option>Xpressbees</option><option>Shadowfax</option><option>Store delivery</option></datalist></div>
         ${upiBox}
-        <div class="form-section"><h3>Customer</h3><dl class="kv"><dt>Name</dt><dd>${esc(c.name)}</dd><dt>Email</dt><dd>${esc(c.email)}</dd><dt>Phone</dt><dd>${esc(c.phone || "—")}</dd><dt>Address</dt><dd>${[c.line1, c.line2, c.city, c.state, c.pin].filter(Boolean).map(esc).join(", ")}</dd></dl></div>`,
+        <div class="form-section"><h3>Customer</h3><dl class="kv"><dt>Name</dt><dd>${esc(c.name)}</dd><dt>Email</dt><dd>${esc(c.email)}</dd><dt>Phone</dt><dd>${esc(c.phone || "—")}</dd><dt>Address</dt><dd>${[c.line1, c.line2, c.city, c.state, c.pin].filter(Boolean).map(esc).join(", ")}</dd></dl></div>
+        ${o.geo ? `<div class="form-section"><h3>⚡ Quick home delivery</h3>
+          <div class="geo-card"><div><b>${o.geo.km.toFixed(1)} km from the store</b><small class="muted">${esc(o.quickEta || "")}${o.geo.label ? ` · near ${esc(o.geo.label.split(",").slice(0, 3).join(","))}` : ""}</small></div>
+          <div class="geo-card__btns"><a class="btn btn--primary btn--sm" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${o.geo.lat},${o.geo.lng}">${icon("truck")}Directions</a><a class="btn btn--ghost btn--sm" target="_blank" rel="noopener" href="https://www.google.com/maps?q=${o.geo.lat},${o.geo.lng}">See pin</a>${/^[6-9]\d{9}$/.test(c.phone || "") ? `<a class="btn btn--ghost btn--sm" href="tel:+91${esc(c.phone)}">Call</a>` : ""}</div></div></div>` : ""}`,
       foot: pending
         ? `<button class="btn btn--danger" data-act="upi-reject" data-id="${o.id}" style="margin-right:auto">Not received · cancel</button><button class="btn btn--primary" data-act="upi-confirm" data-id="${o.id}">${icon("check")}Payment received</button>`
-        : `<button class="btn btn--ghost" data-act="invoice" data-id="${o.id}" style="margin-right:auto">${icon("download")}Invoice</button>${o.status !== "cancelled" && o.status !== "delivered" ? `<button class="btn btn--danger" data-act="cancel-order" data-id="${o.id}">Cancel</button>` : ""}${next ? `<button class="btn btn--primary" data-act="set-status" data-id="${o.id}" data-s="${next}">${icon(next === "shipped" ? "truck" : "check")}Mark as ${next}</button>` : `<button class="btn btn--ghost" data-act="close-drawer">Close</button>`}`,
+        : `<button class="btn btn--ghost" data-act="invoice" data-id="${o.id}" style="margin-right:auto">${icon("download")}Invoice</button>${/^[6-9]\d{9}$/.test(o.customer.phone || "") && o.status !== "cancelled" ? `<button class="btn btn--wa" data-act="wa-bill" data-id="${o.id}">${icon("wa")}Send bill</button>` : ""}${o.status !== "cancelled" && o.status !== "delivered" ? `<button class="btn btn--danger" data-act="cancel-order" data-id="${o.id}">Cancel</button>` : ""}${next ? `<button class="btn btn--primary" data-act="set-status" data-id="${o.id}" data-s="${next}">${icon(next === "shipped" ? "truck" : "check")}Mark as ${next}</button>` : `<button class="btn btn--ghost" data-act="close-drawer">Close</button>`}`,
     });
   }
   function openCustomer(email) {
-    const c = customers().find((x) => x.email === email);
+    const c = customers().find((x) => x.key === email || x.email === email);
     if (!c) return;
     openDrawer({
       title: c.name,
@@ -1655,9 +1954,10 @@
     const btn = $("#publishBtn");
     btn.classList.add("is-busy");
     $("#pvPublish").classList.add("is-busy");
-    await new Promise((r) => setTimeout(r, reduce ? 0 : 700));
-    JBData.publish(db);
+    // only say it's live once the server has saved it
+    const [ok] = await Promise.all([JBData.publish(db), new Promise((r) => setTimeout(r, reduce ? 0 : 700))]);
     btn.classList.remove("is-busy"); $("#pvPublish").classList.remove("is-busy");
+    if (!ok) { refreshChrome(); toast("Publishing didn't reach the website. Check your connection and press Publish again.", "error"); return; }
     btn.classList.add("is-done"); btn.disabled = true;
     btn.innerHTML = `${icon("check")}<span class="publish__label">Live!</span>`;
     setTimeout(() => { btn.classList.remove("is-done"); refreshChrome(); }, 1800);
@@ -1842,6 +2142,8 @@
       case "toggle-snow": { d.theme = { skin: "normal", ...(d.theme || {}) }; d.theme.snow = d.theme.snow === false; t.setAttribute("aria-checked", d.theme.snow); commit(d.theme.snow ? "Snowfall on (draft)" : "Snowfall off (draft)"); break; }
       case "reset-skin": d.theme = { skin: "normal", snow: true }; commit("Theme reset to Classic JB in draft", previewAction) && rerender(); break;
       case "new-scheme": openSchemeForm(); break;
+      case "store-sale": openStoreSale(); break;
+      case "wa-bill": { const o = db.orders.find((x) => x.id === id); if (o) sendBill(o); break; }
       case "send-wa": sendScheme(t.dataset.c, t.dataset.r); break;
       case "send-next": { const c = db.campaigns.find((x) => x.id === t.dataset.c), r = c && c.recipients.find((x) => !x.sentAt && new Date(x.dueAt) <= new Date()); r ? sendScheme(c.id, r.key) : toast("Nobody is due yet", "info"); break; }
       case "del-scheme": {
@@ -1877,7 +2179,7 @@
         break;
       }
       case "restock-low": {
-        const ids = draft().products.filter((p) => stockOf(p.id) <= 5).map((p) => p.id);
+        const ids = draft().products.filter((p) => stockOf(p.id) <= 5 && !tracksSizes(p.id)).map((p) => p.id); // products counted per size are restocked size by size
         ids.forEach((pid) => (db.stock[pid] = stockOf(pid) + 20));
         JBData.log(db, `Restocked ${ids.length} products (+20 each)`);
         commit(`Restocked ${ids.length} product${ids.length === 1 ? "" : "s"}, +20 each`) && rerender();
@@ -1902,7 +2204,8 @@
       case "cancel-order": {
         const o = db.orders.find((x) => x.id === id);
         if (!(await confirmBox(`Cancel order #${o.id}?`, "Its items go back into stock.", "Cancel order", true))) return;
-        o.status = "cancelled"; stamp(o, "cancelled"); o.items.forEach((l) => { if (l.id in db.stock) db.stock[l.id] += l.qty; });
+        o.status = "cancelled"; stamp(o, "cancelled");
+        o.items.forEach((l) => { const k = sizeKey(l.id, l.size || ""); if (l.size && k in db.stock) { db.stock[k] += l.qty; syncTotal(l.id); } else if (l.id in db.stock) db.stock[l.id] += l.qty; });
         JBData.log(db, `Order #${o.id} cancelled`); commit(`Order #${o.id} cancelled`); closeDrawer(); rerender(); break;
       }
       case "export-csv": {

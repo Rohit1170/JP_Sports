@@ -35,10 +35,7 @@
   --shadow: 0 10px 30px rgba(0, 0, 0, .45);
   color-scheme: dark;
 }
-/* the day logo is kept in dark mode; its black tagline needs a light backing on navy */
-[data-mode="dark"] .header .brand, [data-mode="dark"] .drawer__logo, [data-mode="dark"] .checkout__logo { background: #fff; border-radius: 12px; }
-[data-mode="dark"] .header .brand { padding: 4px 12px 4px 6px; }
-[data-mode="dark"] .drawer__logo, [data-mode="dark"] .checkout__logo { padding: 4px 10px; box-sizing: content-box; }
+/* dark mode: fx.js swaps in emblem-dark.png and the white wordmark-dark.png, so the logo sits straight on navy (no white plate) */
 [data-mode="dark"] .card__media, [data-mode="dark"] .sport__tile, [data-mode="dark"] .pdp__media { background: #1a2a42; }
 [data-mode="dark"] .icon-btn.round { border-color: var(--line-strong); }
 html { transition: background-color .4s; }
@@ -721,3 +718,32 @@ body.is-loading { overflow: hidden; }
   [data-theme="xmas"] .xmas-banner { flex-wrap: wrap; margin-top: 24px; padding: 16px; }
   .xmas-banner .btn { width: 100%; }
 }
+
+/* ---------- Sizes not in stock, jersey styles ---------- */
+.size.is-out, .size:disabled { color: var(--ink-2); opacity: .45; text-decoration: line-through; cursor: not-allowed; border-style: dashed; }
+.size.is-out:hover { border-color: var(--line); }
+.card__style { font-size: 12px; color: var(--ink-2); margin: -2px 0 6px; }
+.pdp__style { font-size: 14px; color: var(--ink-2); margin: 4px 0 8px; font-weight: 500; }
+.catpage__styles { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-top: 14px; margin-bottom: 28px; }
+.catpage__stylesLabel { font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); }
+
+/* ---------- Quick home delivery (checkout map) ---------- */
+.option--quick { border-color: #22c55e55; }
+.quick-badge { display: inline-block; margin-left: 6px; padding: 2px 8px; border-radius: 99px; background: #22c55e1f; color: #15803d; font-size: 11px; font-weight: 600; vertical-align: middle; }
+.quick { margin-top: 14px; display: flex; flex-direction: column; gap: 10px; }
+.quick__tools { display: flex; flex-wrap: wrap; gap: 10px; }
+.quick__locate { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.quick__locate svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; }
+.quick__search { position: relative; flex: 1; min-width: 220px; }
+.quick__search input { width: 100%; height: 100%; min-height: 44px; padding: 0 14px; border: 1.5px solid var(--line); border-radius: 10px; background: var(--surface, #fff); color: var(--ink); font: inherit; }
+.quick__results { position: absolute; z-index: 1001; top: calc(100% + 4px); left: 0; right: 0; max-height: 280px; overflow: auto; padding: 6px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface, #fff); box-shadow: var(--shadow); }
+.quick__results button { display: flex; gap: 10px; align-items: flex-start; justify-content: space-between; width: 100%; padding: 9px 10px; border: 0; border-radius: 8px; background: none; color: var(--ink); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.quick__results button:hover { background: var(--tint, #f1f5f9); }
+.quick__results small { flex: none; font-weight: 600; }
+.quick__results small.ok { color: #15803d; } .quick__results small.far { color: var(--red, #dc2626); }
+.quick__results p { padding: 10px; font-size: 13px; color: var(--ink-2); }
+.quick__map { height: 300px; border-radius: 14px; overflow: hidden; border: 1px solid var(--line); background: var(--tint, #eef2f7); z-index: 0; }
+.quick__status { font-size: 14px; color: var(--ink-2); }
+.quick__status.is-ok { color: #15803d; } .quick__status.is-far { color: var(--red, #dc2626); }
+.quick .field-error { color: var(--red, #dc2626); font-size: 13px; }
+@media (max-width: 600px) { .quick__map { height: 260px; } }

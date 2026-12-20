@@ -21,6 +21,8 @@ browser ──► server/server.js ── pages (data injected into the HTML), s
                  ├── server/db.js      SQLite (data/jb.sqlite): migrations, prepared statements, WAL
                  │      └── server/migrations/*.sql  schema changes, applied once each, in order
                  ├── server/store.js   catalogue, content, stock, orders (data/db.json, for now)
+                 ├── server/stock.js   stock per size: checks carts, takes and returns stock
+                 ├── server/photos.js  uploaded photos saved as files in data/photos/, served at /photos/
                  └── server/config.js  .env settings and shared helpers
 ```
 
@@ -28,6 +30,7 @@ browser ──► server/server.js ── pages (data injected into the HTML), s
 |---|---|---|
 | Customer accounts, sign-in codes, sessions | `data/jb.sqlite` (tables `users`, `login_codes`, `sessions`) | Many small reads and writes; needs indexes and transactions |
 | Catalogue, page content, stock, orders | `data/db.json` | Unchanged for now; moves into SQLite next |
+| Product and homepage photos | `data/photos/` (files named by their content) | Kept out of db.json so saves stay small. Back this folder up with db.json |
 | Saved addresses, wishlist, cart | The customer's browser | Moves to the account once we decide the design |
 
 ### How customer sign-in works

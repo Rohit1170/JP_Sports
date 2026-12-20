@@ -15,6 +15,8 @@ const { auth, account, currentUser, publicUser } = require("./auth");
 const mailer = require("./mailer");
 const adminAuth = require("./adminauth");
 const upi = require("./upi");
+const Stock = require("./stock");
+const photos = require("./photos");
 const Seed = require("../public/seed.js");
 
 const PUBLIC = path.join(__dirname, "..", "public");
@@ -28,6 +30,26 @@ const FREE_SHIP = 999, SHIP_FEE = 79, EXPRESS_FEE = 149;
 
 store.load();
 const db = () => store.db;
+// photos saved inside the store data (before they were saved as files) move out to data/photos/
+{ const n = photos.externalize(db().content) + photos.externalize(db().campaigns || []); if (n) { store.save(); console.log(`Moved ${n} embedded photo(s) out to ${photos.DIR}`); } }
+
+/* Quick home delivery from the store (like a local delivery app): only to addresses within radiusKm of the
+   store's map pin. Set up in Admin → Settings → Quick home delivery. null when it's off. */
+function deliveryConfig(d) {
+  const x = d.settings?.delivery;
+  if (!x || !x.enabled || x.lat == null || x.lng == null || x.lat === "" || x.lng === "" || !Number.isFinite(+x.lat) || !Number.isFinite(+x.lng)) return null;
+  return {
+    lat: +x.lat, lng: +x.lng,
+    radiusKm: Math.max(1, Math.min(50, +x.radiusKm || 10)),
+    fee: Math.max(0, Math.round(+x.fee || 0)), freeAbove: Math.max(0, Math.round(+x.freeAbove || 0)),
+    eta: clean(x.eta, 40) || "within 2 hours",
+  };
+}
+function kmBetween(lat1, lng1, lat2, lng2) {
+  const r = Math.PI / 180;
+  const h = Math.sin(((lat2 - lat1) * r) / 2) ** 2 + Math.cos(lat1 * r) * Math.cos(lat2 * r) * Math.sin(((lng2 - lng1) * r) / 2) ** 2;
+  return 2 * 6371 * Math.asin(Math.min(1, Math.sqrt(h)));
+}
 
 /* ---------- Helpers ---------- */
 const inr = (n) => "₹" + Math.round(n).toLocaleString("en-IN");
@@ -77,8 +99,10 @@ const safeJSON = (v) => JSON.stringify(v).replace(UNSAFE, (c) => "\\u" + c.charC
 const publicContent = (c) => ({ ...c, coupons: [], payments: undefined });
 function page(file, bootData) {
   return (req, res) => {
+    // the page holds a placeholder (<!--JB_BOOT--> or <script>window.JB_BOOT=null</script>) for the starting data
+    const boot = `<script>window.JB_BOOT=${safeJSON(bootData(req))}</script>`;
     const html = fs.readFileSync(path.join(PUBLIC, file), "utf8")
-      .replace("<!--JB_BOOT-->", `<script>window.JB_BOOT=${safeJSON(bootData(req))}</script>`);
+      .replace(/<!--JB_BOOT-->|<script>window\.JB_BOOT=null<\/script>/, () => boot);
     res.setHeader("Cache-Control", "no-store");
     res.type("html").send(html);
   };
@@ -87,12 +111,14 @@ const storeBoot = (req) => {
   const d = db(), live = publicContent(d.content.live);
   const draft = req.query.preview === "draft" && isAdmin(req) ? d.content.draft : live;
   const u = upi.settings(d);
-  return { admin: false, user: publicUser(currentUser(req)), payments: { upi: u.enabled, holdMinutes: u.holdMinutes }, db: { content: { live, draft }, stock: d.stock } };
+  return { admin: false, user: publicUser(currentUser(req)), payments: { upi: u.enabled, holdMinutes: u.holdMinutes }, delivery: deliveryConfig(d), db: { content: { live, draft }, stock: d.stock } };
 };
 const adminBoot = (req) => (isAdmin(req) ? { admin: true, db: db(), incomingRev: db().incomingRev } : { admin: false, setup: !adminAuth.isSetUp(), needsPassword: !adminAuth.isSetUp() && !ADMIN_PASSWORD });
 app.get(["/", "/index.html"], page("index.html", storeBoot));
 app.get("/admin.html", page("admin.html", adminBoot));
 app.get("/admin", (req, res) => res.redirect("/admin.html"));
+// uploaded photos: named by their content, so they never change and can be cached for a year
+app.use(photos.URL_PREFIX, express.static(photos.DIR, { index: false, fallthrough: false, immutable: true, maxAge: "365d" }));
 // photos can be cached for a day; scripts and styles are re-checked on every load (cheap: unchanged files
 // answer "304 Not Modified"), so an update reaches visitors straight away instead of after a cache expires
 app.use(express.static(PUBLIC, {
@@ -128,27 +154,8 @@ app.post("/api/coupons/check", (req, res) => {
 
 function createOrder(body, user) {
   const d = db(), live = d.content.live;
-  const items = Array.isArray(body.items) ? body.items : [];
-  if (!items.length || items.length > 30) throw new UserError("Your cart is empty.");
-  const lines = [], want = {};
-  for (const it of items) {
-    const p = live.products.find((x) => x.id === clean(it.id, 40) && x.status !== "hidden");
-    if (!p) throw new UserError("Something in your cart is no longer sold. Remove it and try again.");
-    const qty = Math.floor(+it.qty);
-    if (!(qty >= 1 && qty <= 10)) throw new UserError(`Choose between 1 and 10 of “${p.name}”.`);
-    const sizes = Seed.SIZES[p.art] || [];
-    const size = sizes.length ? clean(it.size, 10) : "";
-    if (sizes.length && !sizes.includes(size)) throw new UserError(`Choose a size for “${p.name}”.`);
-    want[p.id] = (want[p.id] || 0) + qty;
-    lines.push({ id: p.id, name: p.name, sport: p.sport, size, qty, price: p.price });
-  }
-  const stockNow = () => Object.fromEntries(Object.keys(want).map((id) => [id, d.stock[id] ?? null]));
-  for (const [id, n] of Object.entries(want)) {
-    if (id in d.stock && d.stock[id] < n) {
-      const name = live.products.find((p) => p.id === id).name;
-      throw new UserError(d.stock[id] > 0 ? `Only ${d.stock[id]} of “${name}” left. Lower the quantity and try again.` : `Sorry, “${name}” just sold out.`, 409, { stock: stockNow() });
-    }
-  }
+  // real products, real prices, enough stock (per size where the shop counts sizes)
+  const lines = Stock.checkItems(body.items, live.products, d.stock);
 
   const c = body.customer || {};
   const customer = { name: clean(c.name, 80), email: clean(c.email, 120), phone: clean(c.phone, 10), city: clean(c.city, 60), state: clean(c.state, 40), pin: clean(c.pin, 6), line1: clean(c.line1, 120), line2: clean(c.line2, 120) };
@@ -159,13 +166,24 @@ function createOrder(body, user) {
   if (!method) throw new UserError("Choose UPI or cash on delivery.");
   const upiSet = upi.settings(d);
   if (method === "upi" && !upiSet.enabled) throw new UserError("UPI payments aren't available right now. Please choose cash on delivery.");
-  const speed = body.speed === "express" ? "express" : "standard";
+  const speed = ["express", "local"].includes(body.speed) ? body.speed : "standard";
   const subtotal = lines.reduce((s, l) => s + l.price * l.qty, 0);
   const coupon = body.coupon ? activeCoupon(body.coupon) : null;
   if (body.coupon && !coupon) throw new UserError(`The code ${clean(body.coupon, 20).toUpperCase()} has ended. Remove it and try again.`);
   if (coupon && subtotal < (coupon.min || 0)) throw new UserError(`${coupon.code} needs a cart of ${inr(coupon.min)} or more.`);
   const discount = couponDiscount(coupon, subtotal);
-  const shipping = (subtotal >= FREE_SHIP ? 0 : SHIP_FEE) + (speed === "express" ? EXPRESS_FEE : 0);
+  let shipping, geo = null, quick = null;
+  if (speed === "local") {
+    // quick home delivery: the customer's map pin must be inside the store's delivery area
+    quick = deliveryConfig(d);
+    if (!quick) throw new UserError("Quick home delivery isn't available right now. Please choose standard or express delivery.", 409);
+    const g = body.geo || {}, lat = +g.lat, lng = +g.lng;
+    if (g.lat == null || g.lng == null || !Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) throw new UserError("Please set your location on the map for quick home delivery.");
+    const km = kmBetween(quick.lat, quick.lng, lat, lng);
+    if (km > quick.radiusKm) throw new UserError(`Your location is ${km.toFixed(1)} km from our store. Quick home delivery is only within ${quick.radiusKm} km. Please choose standard or express delivery.`, 409);
+    geo = { lat: +lat.toFixed(6), lng: +lng.toFixed(6), km: +km.toFixed(2), label: clean(g.label, 200) };
+    shipping = quick.freeAbove > 0 && subtotal >= quick.freeAbove ? 0 : quick.fee;
+  } else shipping = (subtotal >= FREE_SHIP ? 0 : SHIP_FEE) + (speed === "express" ? EXPRESS_FEE : 0);
   const total = Math.max(0, subtotal - discount + shipping);
   // the customer saw a total on screen; if prices changed since, show them the new one instead of charging it
   if (body.expectedTotal != null && Math.round(+body.expectedTotal) !== total) throw new UserError(`Prices have changed since you opened the store. Your new total is ${inr(total)}. Please refresh and check your cart.`, 409);
@@ -177,7 +195,8 @@ function createOrder(body, user) {
     id, date: new Date(now).toISOString(), customer, items: lines, subtotal, discount, shipping, total,
     coupon: coupon ? coupon.code : "", speed, token: crypto.randomBytes(16).toString("hex"),
     // for the Track order page: expected delivery, and when each status was reached
-    eta: new Date(now + (speed === "express" ? 2 : 5) * 864e5).toISOString(), history: { placed: new Date(now).toISOString() },
+    eta: new Date(now + (speed === "local" ? 0 : speed === "express" ? 2 : 5) * 864e5).toISOString(), history: { placed: new Date(now).toISOString() },
+    ...(geo ? { geo, quickEta: quick.eta } : {}),
     userId: user ? user.public_id : null, // signed-in customer, if any
     payment: method,
     ...(method === "upi"
@@ -186,11 +205,11 @@ function createOrder(body, user) {
       : { status: "placed", method: "Cash on delivery", paymentStatus: "due on delivery" }),
   };
   d.orders.unshift(order);
-  for (const [pid, n] of Object.entries(want)) if (pid in d.stock) d.stock[pid] = Math.max(0, d.stock[pid] - n);
+  const stock = Stock.takeStock(d.stock, lines);
   d.incomingRev++;
   log(`New order #${id} from ${customer.name} — ${inr(total)}${method === "upi" ? " (awaiting UPI payment)" : ""}`, "order");
   store.save();
-  return { order, stock: stockNow() };
+  return { order, stock };
 }
 const forCustomer = ({ token, ...o }) => o;
 app.post("/api/orders", async (req, res) => {
@@ -267,6 +286,48 @@ app.use("/api/admin", (req, res, next) => (isAdmin(req) ? next() : res.status(40
 app.get("/api/admin/ping", (req, res) => res.json({ incomingRev: db().incomingRev }));
 app.get("/api/admin/db", (req, res) => res.json({ db: db(), incomingRev: db().incomingRev }));
 
+// one photo at a time, saved as a file; the product keeps only the returned address
+app.post("/api/admin/photos", (req, res) => {
+  try { res.status(201).json({ url: photos.saveDataUrl(req.body?.data) }); }
+  catch (err) { res.status(400).json({ error: err.message }); }
+});
+
+/* Counter bill: a sale made in the shop, saved as a completed, paid order and taken out of the website's stock. */
+const newOrderId = (d) => { let id; do { id = "JB" + Date.now().toString(36).slice(-5).toUpperCase() + crypto.randomBytes(2).toString("hex").toUpperCase(); } while (d.orders.some((o) => o.id === id)); return id; };
+app.post("/api/admin/store-sale", (req, res) => {
+  try {
+    const d = db(), b = req.body || {}, c = b.customer || {};
+    // the price customers see wins; products only in the draft can still be sold over the counter
+    const byId = new Map([...(d.content.draft.products || []), ...(d.content.live.products || [])].map((p) => [p.id, p]));
+    const name = clean(c.name, 80), phone = String(c.phone || "").replace(/\D/g, "").slice(-10), email = clean(c.email, 120).toLowerCase();
+    if (name.length < 2) throw new UserError("Enter the customer's name");
+    if (!/^[6-9]\d{9}$/.test(phone)) throw new UserError("Enter a valid 10-digit mobile number");
+    if (email && !EMAIL_RE.test(email)) throw new UserError("Check the email address, or leave it empty");
+    const lines = Stock.checkItems(b.items, [...byId.values()], d.stock, { onlyVisible: false, maxQty: 50 });
+    const subtotal = lines.reduce((s, l) => s + l.price * l.qty, 0);
+    const discount = Math.min(subtotal, Math.max(0, Math.round(+b.discount || 0)));
+    const modes = { cash: "Cash", upi: "UPI", card: "Card" }, mode = modes[b.payment] ? b.payment : "cash";
+    const now = new Date().toISOString();
+    const order = {
+      id: newOrderId(d), date: now, channel: "store",
+      customer: { name, phone, email, city: "In store", state: "", pin: "", line1: "", line2: "" },
+      items: lines, subtotal, discount, shipping: 0, total: subtotal - discount,
+      method: `${modes[mode]} (in store)`, payType: mode, payment: "store", paymentStatus: "paid", paidAt: now,
+      coupon: "", speed: "store", note: clean(b.note, 200),
+      status: "delivered", history: { placed: now, delivered: now },
+    };
+    const stock = Stock.takeStock(d.stock, lines);
+    d.orders.unshift(order);
+    d.incomingRev++;
+    log(`In-store sale #${order.id} to ${name} — ${inr(order.total)}`, "order");
+    store.save();
+    res.status(201).json({ order, stock });
+  } catch (err) {
+    if (!(err instanceof UserError)) { console.error(err); return res.status(500).json({ error: "The sale couldn't be saved. Please try again." }); }
+    res.status(err.status).json({ error: err.message, ...err.extra });
+  }
+});
+
 /* ---------- UPI payments (server/upi.js): pay-info, reference number, admin confirm/reject, expiry ---------- */
 upi.mount(app, { db, store, log, currentUser });
 
@@ -278,16 +339,19 @@ app.put("/api/admin/db", (req, res) => {
   const ok = inc && inc.content?.live && inc.content?.draft && Array.isArray(inc.orders) && inc.stock && typeof inc.stock === "object";
   if (!ok) return res.status(400).json({ error: "That data doesn't look like a JB Sports store" });
   const d = db();
+  // a photo still sent inside the data (an older admin tab, a restored backup) is saved as a file instead
+  photos.externalize(inc.content); if (Array.isArray(inc.campaigns)) photos.externalize(inc.campaigns);
   d.content = inc.content;
   d.campaigns = Array.isArray(inc.campaigns) ? inc.campaigns : d.campaigns;
   d.settings = { ...d.settings, ...(inc.settings || {}) };
   // stock: apply only what the admin changed since its base
   const ids = new Set([...Object.keys(inc.stock), ...Object.keys(base.stock || {})]);
   ids.forEach((id) => {
+    if (!(id in inc.stock)) { if (base.stock && id in base.stock) delete d.stock[id]; return; } // removed by the admin (e.g. a size dropped)
     const delta = (+inc.stock[id] || 0) - (+base.stock?.[id] || 0);
-    if (!(id in inc.stock)) return;
     if (delta || !(id in d.stock)) d.stock[id] = Math.max(0, Math.round((+d.stock[id] || 0) + delta));
   });
+  Stock.syncTotals(d.stock); // a sized product's total is always the sum of its sizes
   // orders: status changes and shipping details from the admin; removed only if the admin had seen them; new website orders kept
   const incOrders = new Map(inc.orders.map((o) => [o.id, o])), seen = new Set(base.orderIds || []);
   const stamp = (o, s) => ({ ...o, history: { placed: o.date, ...(o.history || {}), [s]: new Date().toISOString() } });
@@ -311,7 +375,8 @@ app.put("/api/admin/db", (req, res) => {
   store.save();
   res.json({ ok: true, incomingRev: d.incomingRev });
 });
-app.post("/api/admin/reset", (req, res) => { store.reset(); res.json({ ok: true }); });
+// "Reset store" in Settings (its own path: /api/admin/reset is the password reset above)
+app.post("/api/admin/reset-store", (req, res) => { store.reset(); res.json({ ok: true }); });
 
 app.use((err, req, res, next) => {
   if (err.type === "entity.too.large") return res.status(413).json({ error: "That's too much data at once. Use smaller images." });

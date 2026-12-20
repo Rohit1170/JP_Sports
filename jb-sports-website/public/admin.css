@@ -897,3 +897,56 @@ a.link { color: var(--cyan); }
 .paycheck.is-due { background: rgba(239, 127, 43, .1); border-color: rgba(239, 127, 43, .4); }
 /* with a side panel open, alerts move to the left so they never cover its buttons */
 .drawer.is-open ~ .toasts { right: auto; left: 20px; align-items: flex-start; }
+
+/* ---------- Stock per size (product form) ---------- */
+.sizegrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 8px; margin-top: 6px; }
+.sizegrid__cell { display: flex; flex-direction: column; gap: 4px; padding: 8px; border: 1px solid var(--line-2); border-radius: var(--r-sm); background: var(--panel-2); }
+.sizegrid__cell b { font-size: 12px; color: var(--ink-2); }
+.sizegrid__cell input { width: 100%; min-width: 0; }
+.has-error .sizegrid__cell { border-color: var(--danger); }
+.stepper--sizes { gap: 6px; padding: 4px 10px; background: none; color: var(--ink); font: inherit; cursor: pointer; }
+.stepper--sizes small { color: var(--ink-3); font-size: 11px; }
+.stepper--sizes.is-out span { color: var(--danger); }
+.stepper--sizes.is-low span { color: var(--warn); }
+
+/* ---------- In-store sale ---------- */
+.sale-lines { display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
+.sale-line { display: grid; grid-template-columns: minmax(0, 2.4fr) minmax(0, 1.2fr) 80px 90px 32px; gap: 10px; align-items: end; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--panel-2); }
+.sale-line .field { margin: 0; }
+.sale-line select, .sale-line input { width: 100%; min-width: 0; }
+.sale-line__amt { text-align: right; padding-bottom: 10px; }
+.sale-total { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 18px; padding: 14px 16px; border-radius: var(--r-sm); background: var(--panel-2); color: var(--ink-2); }
+.sale-total b { color: var(--ink); margin-left: 6px; }
+.sale-total__g { font-size: 17px; color: var(--ink); }
+.sale-err { color: var(--danger); min-height: 1.2em; margin-top: 10px; font-size: 13px; }
+@media (max-width: 720px) {
+  .sale-line { grid-template-columns: 1fr 1fr; }
+  .sale-line .field:first-child { grid-column: 1 / -1; }
+}
+
+/* counter bill: product search */
+.sale-pick { position: relative; }
+.sale-pick input { width: 100%; }
+.sale-pick__list { position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; right: 0; max-height: 320px; overflow: auto; padding: 6px; border: 1px solid var(--line-2); border-radius: var(--r-sm); background: var(--panel); box-shadow: var(--shadow); }
+.sale-pick__opt, .sale-pick__chosen { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px; border: 0; border-radius: 8px; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.sale-pick__opt span, .sale-pick__chosen span { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.sale-pick__opt b, .sale-pick__chosen b { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sale-pick__opt small, .sale-pick__chosen small { color: var(--ink-3); font-size: 12px; }
+.sale-pick__opt em, .sale-pick__chosen em { font-style: normal; font-size: 12px; color: var(--ink-2); white-space: nowrap; }
+.sale-pick__opt em.is-low { color: var(--warn); } .sale-pick__opt em.is-out { color: var(--danger); }
+.sale-pick__opt:hover, .sale-pick__opt.is-hl { background: var(--panel-3); }
+.sale-pick__opt:disabled { opacity: .5; cursor: not-allowed; }
+.sale-pick__chosen { border: 1px solid var(--line-2); background: var(--panel); min-height: 44px; padding: 5px 10px; }
+.sale-pick__chosen em { color: var(--primary); font-weight: 600; }
+.sale-pick__chosen .thumb, .sale-pick__opt .thumb { width: 34px; height: 34px; flex: none; }
+.sale-pick__none { padding: 10px; color: var(--ink-3); font-size: 13px; }
+
+/* quick home delivery: settings map, order card */
+.dl-tools { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 8px; }
+.dl-search { flex: 1; min-width: 200px; }
+.dl-map { height: 280px; border-radius: var(--r-sm); overflow: hidden; border: 1px solid var(--line-2); background: var(--panel-2); z-index: 0; }
+.geo-card { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border: 1px solid var(--line-2); border-radius: var(--r-sm); background: var(--panel-2); }
+.geo-card > div:first-child { display: flex; flex-direction: column; gap: 2px; }
+.geo-card__btns { display: flex; flex-wrap: wrap; gap: 6px; }
+.quick-tag { color: var(--green, #22c55e); font-weight: 600; }
+.leaflet-container { font: inherit; }

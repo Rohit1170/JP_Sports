@@ -175,16 +175,33 @@
       const r = await api("/api/admin/db");
       latest = fill(r.db); incomingRev = r.incomingRev;
     },
+    // admin: a sale made in the shop (saved as a completed order, stock taken off the website), then a fresh copy
+    async adminStoreSale(sale) {
+      await queue;
+      const r = await api("/api/admin/store-sale", { method: "POST", body: sale });
+      const d = await api("/api/admin/db");
+      latest = fill(d.db); incomingRev = d.incomingRev;
+      return r.order;
+    },
     user: () => user,
     dayKey: S.dayKey, HOME: S.HOME,
     myOrders: () => mine,
     dataBytes: () => lastBytes || (latest ? JSON.stringify(latest).length : 0),
     content: (db, mode = "live") => db.content[mode] || db.content.live,
     isDirty: (db) => JSON.stringify(db.content.draft) !== JSON.stringify(db.content.live),
-    publish(db) { db.content.live = clone(db.content.draft); log(db, "Published changes to the live website", "publish"); save(db); },
+    // resolves true once the server has the published copy, false if that save failed (it retries with the next change)
+    async publish(db) {
+      const before = db.content.live;
+      db.content.live = clone(db.content.draft); log(db, "Published changes to the live website", "publish"); save(db);
+      await queue;
+      if (failedBase) { db.content.live = before; return false; } // still unpublished, so Publish stays available
+      return true;
+    },
+    // a photo is saved on the server as a file; the store keeps only the address it returns
+    async uploadPhoto(dataUrl) { return (await api("/api/admin/photos", { method: "POST", body: { data: dataUrl } })).url; },
     discard(db) { db.content.draft = clone(db.content.live); log(db, "Discarded unpublished changes"); save(db); },
     reset() {
-      queue.then(() => api("/api/admin/reset", { method: "POST", body: {} })).then(() => location.reload(), (err) => dispatchEvent(new CustomEvent("jb:sync-error", { detail: err.message })));
+      queue.then(() => api("/api/admin/reset-store", { method: "POST", body: {} })).then(() => location.reload(), (err) => dispatchEvent(new CustomEvent("jb:sync-error", { detail: err.message })));
       return load();
     },
     async logout() { try { await api("/api/admin/logout", { method: "POST", body: {} }); } catch {} location.href = "admin.html"; },

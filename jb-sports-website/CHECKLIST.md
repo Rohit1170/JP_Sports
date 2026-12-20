@@ -11,6 +11,7 @@
 - [x] Codes sent by email (Gmail, for testing)
 - [x] UPI payments straight to the store's UPI ID: QR code + "open UPI app" button, customer enters the UTR, admin confirms against the bank, unpaid orders auto-cancel and release stock (set it up in Admin → Settings)
 - [x] Fake card / net-banking form removed (needs a gateway)
+- [x] Design update of 14 Dec: jersey styles, EMI removed, WhatsApp number setting, counter bill (in-store sale), quick home delivery within a radius (map at checkout), Completed tab
 
 ---
 
@@ -24,12 +25,13 @@ These take days to weeks to come through, so start them while we build.
 
 ## Step 1: Data foundation
 Everything later depends on this.
-- [ ] Sizes as variants (UK 7, UK 8…) with their own stock and SKU. Today, stock is one number for all sizes of a shoe.
+- [x] Stock per size (UK 7, UK 8…, S–XXL): sizes with no stock can't be picked, quantity capped per size
+- [ ] A SKU per size
 - [ ] Orders, order items and stock move from db.json into SQLite, with a stock history (sales, restocks, cancellations)
 - [ ] Saved addresses stored on the account
 - [ ] Wishlist stored on the account
 - [ ] Cart kept on the account when signed in, merged with the guest cart at sign-in
-- [ ] Product photos saved as files, resized and compressed. Today they're stored inside the database.
+- [x] Product photos saved as files (data/photos/), resized and compressed in the admin before upload
 - [ ] Admin: list of registered customers, with their orders
 - [ ] Admin saves single changes instead of the whole store (fixes the two-tabs-overwrite problem)
 - [ ] Automatic daily database backups, keeping the last 14

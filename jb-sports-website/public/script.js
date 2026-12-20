@@ -84,6 +84,13 @@ const SIZES = {
   skate: ["UK 5", "UK 6", "UK 7", "UK 8", "UK 9", "UK 10"],
 };
 const sizesFor = (p) => SIZES[p.art] || [];
+// stock per size: the shop can count each size ("id::size"); a size with none left can't be picked
+const countsSizes = (id) => Object.keys(DB.stock).some((k) => k.startsWith(`${id}::`));
+const sizeStock = (id, size) => (size && countsSizes(id) ? DB.stock[`${id}::${size}`] || 0 : stockOf(id));
+// jersey styles (set in the admin): sleeve + neck, e.g. short sleeve with a round neck
+const SLEEVES = { sleeveless: "Sleeveless", short: "Short sleeve", "off-shoulder": "Off-shoulder" };
+const NECKS = { round: "Round neck", v: "V neck", collar: "Collar" };
+const styleOf = (p) => [SLEEVES[p.sleeve], NECKS[p.neck]].filter(Boolean).join(" · ");
 const cartKey = (id, size = "") => `${id}|${size}`;
 const cartLines = () => Object.entries(cart).map(([key, qty]) => {
   const [id, size = ""] = key.split("|");
@@ -112,11 +119,11 @@ function cardHTML(p) {
       ${left <= 0 ? `<button class="card__add" disabled>Sold out</button>` : `<button class="card__add" data-add="${p.id}">${sizesFor(p).length ? "Choose size" : "Add to cart"}</button>`}
     </div>
     <h3 class="card__title">${esc(p.name)}</h3>
+    ${styleOf(p) ? `<p class="card__style">${esc(styleOf(p))}</p>` : ""}
     <div class="price">
       <span class="price__now">${inr(p.price)}</span>
       ${off ? `<span class="price__mrp">${inr(p.mrp)}</span><span class="price__off">${off}% Off</span>` : ""}
     </div>
-    <p class="emi">or <b>${inr(Math.round(p.price / 3))}/Month</b> · Buy on EMI ›</p>
   </article>`;
 }
 
@@ -268,7 +275,7 @@ if ($("#customSections")) $("#customSections").innerHTML = CONTENT.sections.filt
 /* ---------- Sport category pages (#/sport/<slug>) ----------
    Swaps the homepage for a listing of every product in that sport; product → cart → checkout as usual. */
 const catpage = $("#catpage");
-const catState = { sort: "featured", filter: "all" };
+const catState = { sort: "featured", filter: "all", sleeve: "", neck: "" };
 const SORTS = {
   featured: (a, b) => (b.lists || []).length - (a.lists || []).length,
   "price-asc": (a, b) => a.price - b.price,
@@ -284,6 +291,12 @@ const FILTERS = {
 function renderCategory(slug) {
   const cat = catBySlug(slug) || { slug, name: slug.replace(/-/g, " ").replace(/\b\w/g, (m) => m.toUpperCase()), blurb: "", img: "", art: "ball" };
   const all = ALL_PRODUCTS.filter((p) => p.sport === slug);
+  // jersey style filters, only with the styles this sport actually has
+  const sleevesHere = Object.keys(SLEEVES).filter((k) => all.some((p) => p.sleeve === k));
+  const necksHere = Object.keys(NECKS).filter((k) => all.some((p) => p.neck === k));
+  if (!sleevesHere.includes(catState.sleeve)) catState.sleeve = "";
+  if (!necksHere.includes(catState.neck)) catState.neck = "";
+  const styleTabs = (key, list, names, anyLabel) => list.length ? `<div class="tabs tabs--style" data-style="${key}" aria-label="${anyLabel}">${[["", anyLabel], ...list.map((k) => [k, names[k]])].map(([k, l]) => `<button class="tab${catState[key] === k ? " is-active" : ""}" data-v="${k}">${l}</button>`).join("")}</div>` : "";
   catpage.innerHTML = `
     <div class="catpage__hero">
       ${cat.img ? `<img class="catpage__bg" src="${cat.img}" alt="">` : ""}
@@ -309,14 +322,22 @@ function renderCategory(slug) {
         </select>
       </label>
     </div>
+    ${sleevesHere.length || necksHere.length ? `<div class="container catpage__styles" id="catStyles"><span class="catpage__stylesLabel">Jersey style</span>${styleTabs("sleeve", sleevesHere, SLEEVES, "Any sleeve")}${styleTabs("neck", necksHere, NECKS, "Any neck")}</div>` : ""}
     <div class="container"><div class="grid grid--4 catpage__grid" id="catGrid"></div></div>`;
   $("#catSort").value = catState.sort;
   const paint = () => {
-    const list = all.filter(FILTERS[catState.filter]).sort(SORTS[catState.sort]);
+    const list = all.filter(FILTERS[catState.filter]).filter((p) => (!catState.sleeve || p.sleeve === catState.sleeve) && (!catState.neck || p.neck === catState.neck)).sort(SORTS[catState.sort]);
     $("#catGrid").innerHTML = list.length ? list.map(cardHTML).join("")
       : `<div class="catpage__empty"><b>${all.length ? "Nothing matches that filter" : "New stock is on its way"}</b><p>${all.length ? "Try another filter." : `We're restocking ${esc(cat.name)}. Check back soon or explore another sport.`}</p><a href="#" class="arrow-link">Back to the store <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg></a></div>`;
   };
   paint();
+  $("#catStyles")?.addEventListener("click", (e) => {
+    const b = e.target.closest(".tab"); if (!b) return;
+    const group = b.closest("[data-style]");
+    catState[group.dataset.style] = b.dataset.v;
+    $$(".tab", group).forEach((x) => x.classList.toggle("is-active", x === b));
+    paint();
+  });
   $("#catFilters").addEventListener("click", (e) => {
     const b = e.target.closest(".tab"); if (!b) return;
     catState.filter = b.dataset.filter;
@@ -426,7 +447,11 @@ document.addEventListener("click", (e) => {
     // the wishlist page drops an item as soon as its heart is switched off
     if (/^#\/account\/wishlist/.test(location.hash) && !wish.has(d.wish)) window.JBAccount?.render("wishlist");
   }
-  if (d.inc) { cart[d.inc]++; renderCart(); }
+  if (d.inc) {
+    const [id, size = ""] = d.inc.split("|"), left = sizeStock(id, size);
+    if (cart[d.inc] >= left) { toast(left > 0 ? `Only ${left} left${size ? ` in size ${size}` : ""}` : "That's sold out"); return; }
+    cart[d.inc]++; renderCart();
+  }
   if (d.dec) { if (--cart[d.dec] <= 0) delete cart[d.dec]; renderCart(); }
   if (d.remove) { delete cart[d.remove]; renderCart(); }
   if ("close" in d) closeDrawers();

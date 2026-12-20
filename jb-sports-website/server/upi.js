@@ -12,6 +12,7 @@
 "use strict";
 const QRCode = require("qrcode");
 const { clean, same, UserError, limited } = require("./config");
+const Stock = require("./stock");
 
 const VPA_RE = /^[a-zA-Z0-9._-]{2,256}@[a-zA-Z][a-zA-Z0-9.-]{1,63}$/;
 const UTR_RE = /^\d{12}$/;
@@ -60,7 +61,8 @@ async function payInfo(o) {
 function mount(app, { db, store, log, currentUser }) {
   currentDb = db;
   if (migrate(db())) store.save();
-  const restock = (o) => o.items.forEach((l) => { if (l.id in db().stock) db().stock[l.id] += l.qty; });
+  // items go back into stock, to their size where the shop counts sizes (a negative sign takes them out again)
+  const restock = (o, sign = 1) => Stock.restock(db().stock, o.items.map((l) => ({ ...l, qty: sign * l.qty })));
   const findOwned = (req, res, id, token) => {
     const o = db().orders.find((x) => x.id === clean(id, 30));
     const user = currentUser(req, res);
@@ -101,9 +103,12 @@ function mount(app, { db, store, log, currentUser }) {
   app.post("/api/admin/orders/:id/payment", route((req, res) => {
     const o = db().orders.find((x) => x.id === req.params.id);
     if (!o || o.payment !== "upi") throw new UserError("Order not found.", 404);
-    if (o.status !== "pending") throw new UserError(`This order is already ${o.status}.`);
+    // a payment that arrived after the hold ran out can still be confirmed: its items are taken out of stock again
+    const late = o.status === "cancelled" && o.paymentStatus === "expired" && req.body?.action === "confirm";
+    if (o.status !== "pending" && !late) throw new UserError(`This order is already ${o.status}.`);
     const now = new Date().toISOString();
     if (req.body?.action === "confirm") {
+      if (late) restock(o, -1);
       Object.assign(o, { status: "placed", paymentStatus: "paid", paidAt: now });
       log(`Payment confirmed for #${o.id} (₹${o.total.toLocaleString("en-IN")})`);
     } else if (req.body?.action === "reject") {

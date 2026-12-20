@@ -18,7 +18,7 @@
   const fmt = (iso, withTime) => new Date(iso).toLocaleString("en-IN", withTime ? { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" } : { weekday: "short", day: "numeric", month: "short" });
   const digits = (s) => String(s || "").replace(/\D/g, "").slice(-10);
   const orders = () => JBData.myOrders() || [];   // signed-in shopper's orders (and ones placed in this browser), from the server
-  const etaOf = (o) => o.eta || new Date(new Date(o.date).getTime() + (o.speed === "express" ? 2 : 5) * day).toISOString();
+  const etaOf = (o) => o.eta || new Date(new Date(o.date).getTime() + (o.speed === "local" ? 0 : o.speed === "express" ? 2 : 5) * day).toISOString();
   let shown = null;   // the order on screen
 
   // when each step happened (admin timestamps), or a sensible estimate for older orders / steps still to come
@@ -43,7 +43,7 @@
     return `<article class="trk-card" style="--p:${pct}%">
       <div class="trk-top">
         <div><span class="eyebrow">Order #${esc(o.id)}</span><h2>${head[0]}</h2><p>${head[1]}</p></div>
-        ${cancelled ? "" : `<div class="trk-eta"><small>${delivered ? "Delivered" : "Arriving by"}</small><b>${new Date(delivered ? (o.history?.delivered || etaOf(o)) : etaOf(o)).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</b><small>${o.speed === "express" ? "Express delivery" : "Standard delivery"}</small></div>`}
+        ${cancelled ? "" : `<div class="trk-eta"><small>${delivered ? "Delivered" : "Arriving by"}</small><b>${new Date(delivered ? (o.history?.delivered || etaOf(o)) : etaOf(o)).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</b><small>${o.speed === "local" ? `Quick home delivery${o.quickEta ? ", " + esc(o.quickEta) : ""}` : o.speed === "express" ? "Express delivery" : "Standard delivery"}</small></div>`}
       </div>
       ${cancelled ? "" : `<div class="trk-bar" aria-hidden="true"><i></i></div>
       <ol class="trk-steps">${T.map((s, i) => `<li class="${s.done ? "is-done" : ""}${s.now ? " is-now" : ""}" style="--i:${i}"><span class="trk-dot">${ic(ICON[s.k])}</span><div><b>${s.label}</b><small>${s.done ? fmt(s.at, true) : s.now ? "Next" : `Expected ${fmt(s.at)}`}</small><em>${s.note}</em></div></li>`).join("")}</ol>`}
